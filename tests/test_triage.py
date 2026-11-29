@@ -88,8 +88,8 @@ def test_combined_boolean_flags_and_keywords_preserve_order():
         "call_emergency_now": True,
         "red_flags_detected": [
             "unresponsive",
-            "abnormal_breathing",
-            "heavy_bleeding",
+            "abnormal breathing",
+            "heavy bleeding",
             "fainting",
             "severe head injury",
         ],
