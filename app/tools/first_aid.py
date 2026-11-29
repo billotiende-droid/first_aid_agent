@@ -13,3 +13,6 @@ def get_first_aid_steps(scenario_key: str) -> dict:
 
         }
 
+    return {"scenario_key": key, **protocol}
+
+
