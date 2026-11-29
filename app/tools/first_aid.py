@@ -1,4 +1,4 @@
-
+from app.data.protocols import FIRST_AID_PROTOCOLS
 
 def get_first_aid_steps(scenario_key: str) -> dict:
 
