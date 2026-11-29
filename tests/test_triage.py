@@ -96,3 +96,16 @@ def test_combined_boolean_flags_and_keywords_preserve_order():
     }
 
 
+@pytest.mark.parametrize(
+    "symptoms",
+    [
+        [],
+        ["", "  ","\t\n"],
+        ["cough", "sore throat", "stiff neck"]
+    ],
+)
+
+
+def test_edge_case_non_matching_symptoms_stay_green(symptoms):
+    
+
