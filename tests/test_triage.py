@@ -107,5 +107,20 @@ def test_combined_boolean_flags_and_keywords_preserve_order():
 
 
 def test_edge_case_non_matching_symptoms_stay_green(symptoms):
-    
 
+    # Arrange
+    responsive = True
+    breathing_normal = True
+    heavy_bleeding = False
+
+    # Act
+    result = evaluate_red_flags(symptoms, responsive, breathing_normal, heavy_bleeding)
+
+
+    #  Assert
+    assert result == {
+        "triage_level": "GREEN FIRST AID",
+        "call_emergency_now": False,
+        "red_flags_detected": [],
+        
+    }
