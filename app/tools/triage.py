@@ -34,6 +34,22 @@ def evaluate_red_flags(
         if not breathing_normal:
             reasons.append('abnormal breathing')
 
+        if heavy_bleeding:
+            reasons.append("heavy bleeding")  
+        reasons.extend(matched_keywords)  
+
+        return {
+            "triage_level": "RED EMERGENCY",
+            "call_emergency_now": True,
+            "red_flags_detected": reasons
+        }    
+
+    return {
+        "triage_level": "GREEN FIRST AID",
+        "call_emergency_now": False,
+        "red_flags_detected": []
+    }
+
         
 
     
