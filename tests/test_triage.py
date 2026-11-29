@@ -69,4 +69,30 @@ def test_keyword_case_normalization_and_sorted_order():
         ["chest pain", "seizure", "severe burn"]
     )
 
+def test_combined_boolean_flags_and_keywords_preserve_order():
+
+    # Arrange
+    symptoms = ["sudden fainting", "severe head injury"]
+
+    # Act
+    result = evaluate_red_flags(
+        symptoms,
+        responsive = False,
+        breathing_normal=False,
+        heavy_bleeding=True
+    )
+
+    # Assert
+    assert result == {
+        "triage_level": "RED EMERGENCY",
+        "call_emergency_now": True,
+        "red_flags_detected": [
+            "unresponsive",
+            "abnormal_breathing",
+            "heavy_bleeding",
+            "fainting",
+            "severe head injury",
+        ],
+    }
+
 
