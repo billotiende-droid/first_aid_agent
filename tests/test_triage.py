@@ -1,0 +1,31 @@
+import pytest
+
+from app.tools.triage import evaluate_red_flags
+
+def test_green_first_aid_with_nomal_symptoms ():
+    #  Arrange
+    symptoms = ["mild headache", "bruises","scrapped knee", "shaking", "trembling", "crying", "irritability", "sweating"]
+    responsive = True
+    breathing_normal = True
+    heavy_bleeding = False
+
+    #  ACT
+    result = evaluate_red_flags(symptoms, responsive, breathing_normal, heavy_bleeding )
+
+    assert result == {
+        "triage_level": "GREEN FIRST AID",
+        "call_emergency_now": False,
+        "red_flags_detected": []
+    }
+    
+@pytest.mark.parametrize(
+    "responsive,breathing_normal,heavy_bleeding,expected_reason",
+    [
+        (False, True, False, "unresponsive"),
+        (True, False, False, "abnormal breathing"),
+        (True, True, True, "heavy bleeding"),
+    ],
+)
+
+def test_single_boolean_triggers_red_emergency():
+    pass
