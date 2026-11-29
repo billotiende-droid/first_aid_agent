@@ -46,3 +46,27 @@ def test_single_boolean_triggers_red_emergency(
     }
 
 
+def test_keyword_case_normalization_and_sorted_order():
+    # Arrange
+    symptoms = [
+        "SEVERE BURN on forearm",
+        "Patient had a SEIZURE earlier",
+        "Mild CHEST PAIN when walking",
+    ]
+
+    # Act
+    result = evaluate_red_flags(
+        symptoms,
+        responsive=True,
+        breathing_normal=True,
+        heavy_bleeding=False
+    )
+
+    #  Assert
+    assert result["triage_level"] == "RED EMERGENCY"
+    assert result["call_emergency_now"] is True
+    assert result["red_flags_detected"] == sorted(
+        ["chest pain", "seizure", "severe burn"]
+    )
+
+
