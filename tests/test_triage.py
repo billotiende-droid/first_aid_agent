@@ -27,5 +27,22 @@ def test_green_first_aid_with_nomal_symptoms ():
     ],
 )
 
-def test_single_boolean_triggers_red_emergency():
-    pass
+def test_single_boolean_triggers_red_emergency(
+    responsive, breathing_normal, heavy_bleeding, expected_reason
+):
+
+    # Arrange
+    symptoms = ["bruise"]
+
+    # Act
+    result = evaluate_red_flags(symptoms, responsive, breathing_normal, heavy_bleeding)
+
+
+    # Assert
+    assert result == {
+        "triage_level": "RED EMERGENCY",
+        "call_emergency_now": True,
+        "red_flags_detected": [expected_reason],
+    }
+
+
