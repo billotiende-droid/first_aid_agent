@@ -99,9 +99,8 @@ def test_combined_boolean_flags_and_keywords_preserve_order():
 @pytest.mark.parametrize(
     "symptoms",
     [
-        [],
-        ["", "  ","\t\n"],
-        ["cough", "sore throat", "stiff neck"]
+        ["cough", "sore throat", "stiff neck"],
+        ["mild headache", "  minor scratch  "],
     ],
 )
 
@@ -124,3 +123,63 @@ def test_edge_case_non_matching_symptoms_stay_green(symptoms):
         "red_flags_detected": [],
         
     }
+
+@pytest.mark.parametrize(
+    "symptoms,expected_urgent_flags",
+    [
+        (["high fever"], ["high fever"]),
+        (["  PERSISTENT VOMITING  ", "minor scratch"], ["persistent vomiting"]),
+        (["moderate burn", "dizziness"], ["dizziness", "moderate burn"]),
+    ],
+)
+def test_yellow_urgent_when_urgent_keyword_matches(symptoms, expected_urgent_flags):
+    # Arrange
+    responsive = True
+    breathing_normal = True
+    heavy_bleeding = False
+
+    # Act
+    result = evaluate_red_flags(
+        symptoms=symptoms,
+        responsive=responsive,
+        breathing_normal=breathing_normal,
+        heavy_bleeding=heavy_bleeding,
+    )
+
+    # Assert
+    assert result == {
+        "triage_level": "YELLOW URGENT",
+        "call_emergency_now": False,
+        "red_flags_detected": [],
+        "urgent_flags_detected": expected_urgent_flags,
+    }
+
+
+@pytest.mark.parametrize(
+    "symptoms",
+    [
+        [],
+        [""],
+        ["   ", "\t\n"],
+    ],
+)
+def test_undetermined_when_no_symptoms_and_vitals_normal(symptoms):
+    # Arrange
+    responsive = True
+    breathing_normal = True
+    heavy_bleeding = False
+
+    # Act
+    result = evaluate_red_flags(
+        symptoms=symptoms,
+        responsive=responsive,
+        breathing_normal=breathing_normal,
+        heavy_bleeding=heavy_bleeding,
+    )
+
+    # Assert
+    assert result == {
+        "triage_level": "UNDETERMINED",
+        "call_emergency_now": False,
+        "red_flags_detected": [],
+    }    
