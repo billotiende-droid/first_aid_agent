@@ -53,5 +53,27 @@ def test_whitespace_and_case_normalization(raw_key, expected_key):
         "seek_care_if": expected_protocol['seek_care_if']
     }
 
+@pytest.mark.parametrize(
+    "unknown_key",
+    [
+        "burns",
+        "choking",
+        " UNKNOWN_SCENARIO ",
+        "",
+        "  ",
+    ],
+)
+def test_unknown_scenario_returns_error_and_available_scenarios(unknown_key):
+    # Arrange
+    expected_available = list(FIRST_AID_PROTOCOLS.keys())
+
+    # Act
+    result = get_first_aid_steps(unknown_key)
+
+    # Assert
+    assert result == {
+        "error": f"Unknown scenario `{unknown_key}`",
+        "available_scenarios": expected_available,
+    }
 
  
