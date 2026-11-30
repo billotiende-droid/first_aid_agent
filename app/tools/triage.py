@@ -1,6 +1,6 @@
 from typing import Literal
 
-UrgencyLevel= Literal[
+Urgency_level= Literal[
     "RED EMERGENCY",
     "YELLOW URGENT",
     "GREEN FIRST AID",
