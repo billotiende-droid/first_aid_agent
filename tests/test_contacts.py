@@ -12,9 +12,13 @@ def test_default_lookup_returns_ke_contacts():
     result = lookup_emergency_contacts()
 
     #Asssert
-    assert result == {"country_code": "KE", **expected_contact}
-
-
+    assert result == {
+        "country_code": "KE",
+        "emergency_number": expected_contact['emergency_numbers'],
+        "guidance": expected_contact['guidance']   
+        
+   }
+    
 @pytest.mark.parametrize(
     "raw_code, expected_code",
     [
@@ -25,4 +29,19 @@ def test_default_lookup_returns_ke_contacts():
         (" uS  ", "US")
     ],
 )
-def test_lookup_normalize_case_and_whitespave()
+def test_lookup_normalize_case_and_whitespace(raw_code,expected_code):
+    #  Arrange
+    expected = EMERGENCY_CONTACTS[expected_code]
+
+
+    # Act
+    results = lookup_emergency_contacts(raw_code)
+
+    # Assert
+    assert results == {
+        "country_code": expected_code,
+        "country": expected['country'],
+        "emergency_numbers": expected['emergency_numbers'],
+        "guidance": expected['guidance']
+
+    }
