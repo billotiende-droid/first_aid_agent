@@ -1,3 +1,12 @@
+from typing import Literal
+
+UrgencyLevel= Literal[
+    "RED EMERGENCY",
+    "YELLOW_URGENT",
+    "GREEN FIRST AID",
+    "UNDETERMINED",
+]
+
 RED_FLAG_KEYWORDS = {
     "chest pain",
     "difficulty breathing",
@@ -12,6 +21,16 @@ RED_FLAG_KEYWORDS = {
     "poisoning",
     "stroke",
     "severe head injury",
+}
+
+YELLOW_URGENT_KEYWORDS = {
+    "high fever",
+    "persistent vomiting",
+    "moderate burn",
+    "deep cut",
+    "severe pain",
+    "dizziness",
+    "dehydration",
 }
 
 def evaluate_red_flags(
@@ -42,7 +61,23 @@ def evaluate_red_flags(
             "triage_level": "RED EMERGENCY",
             "call_emergency_now": True,
             "red_flags_detected": reasons
-        }    
+        }   
+    yellow_matches= sorted(
+        kw for kw in YELLOW_URGENT_KEYWORDS if any (kw in item for item in normalized)   
+    ) 
+    if yellow_matches:
+        return {
+            "triage_level": "YELLOW_URGENT",
+            "call_emergency_now": False,
+            "red_flags_detected": [],
+        }
+    if not normalized and responsive and breathing_normal and not heavy_bleeding:
+        return {
+            "triage_level": "UNDETERMINED",
+            "call_emergency_now": False,
+            "red_flags_detected": [],
+            
+        }
 
     return {
         "triage_level": "GREEN FIRST AID",
