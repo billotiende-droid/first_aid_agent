@@ -45,3 +45,29 @@ def test_lookup_normalize_case_and_whitespace(raw_code,expected_code):
         "guidance": expected['guidance']
 
     }
+
+@pytest.mark.parametrize(
+    "unknown_raw_code,expected_normalized_code",
+    [
+        ("GB", "GB"),
+        ("  ng  ", "NG"),
+        ("", ""),
+        ("   ", ""),
+    ],
+)
+def test_unknown_country_code_returns_fallback_numbers(
+    unknown_raw_code, expected_normalized_code
+):
+    # Arrange
+    expected_result = {
+        "country_code": expected_normalized_code,
+        "emergency_numbers": ["112", "999"],
+        "guidance": "Dial your local emergency medical dispatch number immediately.",
+    }
+
+    # Act
+    result = lookup_emergency_contacts(unknown_raw_code)
+
+    # Assert
+    assert result == expected_result
+
