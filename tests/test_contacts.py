@@ -15,7 +15,8 @@ def test_default_lookup_returns_ke_contacts():
     #Asssert
     assert result == {
         "country_code": "KE",
-        "emergency_number": expected_contact['emergency_numbers'],
+        "country": expected_contact['country'],
+        "emergency_numbers": expected_contact['emergency_numbers'],
         "guidance": expected_contact['guidance']   
         
    }
