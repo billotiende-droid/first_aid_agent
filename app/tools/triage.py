@@ -2,7 +2,7 @@ from typing import Literal
 
 UrgencyLevel= Literal[
     "RED EMERGENCY",
-    "YELLOW_URGENT",
+    "YELLOW URGENT",
     "GREEN FIRST AID",
     "UNDETERMINED",
 ]
@@ -40,7 +40,7 @@ def evaluate_red_flags(
         heavy_bleeding: bool
 ) -> dict:
 
-    normalized = {s.lower().strip() for s in symptoms}
+    normalized = {s.lower().strip() for s in symptoms if isinstance(s, str) and s.strip()}
 
     matched_keywords = sorted(
         kw for kw in RED_FLAG_KEYWORDS if any(kw in item for item in normalized )
@@ -67,10 +67,12 @@ def evaluate_red_flags(
     ) 
     if yellow_matches:
         return {
-            "triage_level": "YELLOW_URGENT",
+            "triage_level": "YELLOW URGENT",
             "call_emergency_now": False,
             "red_flags_detected": [],
+            "urgent_flags_detected": yellow_matches
         }
+    
     if not normalized and responsive and breathing_normal and not heavy_bleeding:
         return {
             "triage_level": "UNDETERMINED",
@@ -78,12 +80,14 @@ def evaluate_red_flags(
             "red_flags_detected": [],
             
         }
-
+    
     return {
-        "triage_level": "GREEN FIRST AID",
-        "call_emergency_now": False,
-        "red_flags_detected": []
-    }
+            "triage_level": "GREEN FIRST AID",
+            "call_emergency_now": False,
+            "red_flags_detected": []
+        }
+    
+
 
         
 
