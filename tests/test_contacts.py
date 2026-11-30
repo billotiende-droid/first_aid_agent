@@ -1,4 +1,5 @@
 import pytest
+import copy
 
 from app.data.emergency_contacts import EMERGENCY_CONTACTS
 from app.tools.emergency_contacts import lookup_emergency_contacts
@@ -70,4 +71,15 @@ def test_unknown_country_code_returns_fallback_numbers(
 
     # Assert
     assert result == expected_result
+
+
+def test_lookup_does_not_mutate_emergency_contacts():
+    # Arrange
+    snapshot = copy.deepcopy(EMERGENCY_CONTACTS)
+
+    # Act
+    _ = lookup_emergency_contacts("  us ")
+
+    # Assert
+    assert EMERGENCY_CONTACTS == snapshot    
 
