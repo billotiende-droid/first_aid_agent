@@ -76,4 +76,15 @@ def test_unknown_scenario_returns_error_and_available_scenarios(unknown_key):
         "available_scenarios": expected_available,
     }
 
+def test_lookup_does_not_mutate_first_aid_protocols():
+
+    # Arrange
+    snapshot = copy.deepcopy(FIRST_AID_PROTOCOLS)
+
+    # Act
+    _=get_first_aid_steps(" minor_burn ")
+
+    # Assert 
+    assert FIRST_AID_PROTOCOLS == snapshot
+
  
