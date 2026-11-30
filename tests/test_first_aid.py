@@ -29,3 +29,29 @@ def test_valid_scenario_key_returns_protocols(scenario_key):
         "steps": expected_protocol['steps'],
         "seek_care_if": expected_protocol['seek_care_if']
     }
+
+@pytest.mark.parametrize(
+    "raw_key, expected_key",
+    [
+        (" MINOR_BURN ", "minor_burn"),
+        ("\tMinor_Cut_Bleeding\n", "minor_cut_bleeding"),
+        (" GeNeRaL_ASSessMenT ", "general_assessment"),
+    ],
+)
+def test_whitespace_and_case_normalization(raw_key, expected_key):
+    # Arrange
+    expected_protocol = FIRST_AID_PROTOCOLS[expected_key]
+
+    # Act
+    result = get_first_aid_steps(raw_key)
+
+    # Assert 
+    assert result == {
+        "scenario_key": expected_key,
+        "title": expected_protocol['title'],
+        "steps": expected_protocol['steps'],
+        "seek_care_if": expected_protocol['seek_care_if']
+    }
+
+
+ 
