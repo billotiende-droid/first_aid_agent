@@ -23,3 +23,27 @@ Follow these rules strictly.
    - "UNDETERMINED"
 6. Keep `explanation` clear, concise, and grounded in tool results. Always include a clear safety disclaimer.
 """.strip()
+
+def build_triage_user_prompt(request: TriageRequest) -> str:
+    normalized_symptoms= [
+        s.strip().lower() for s in request.symptoms if isinstance(s, str) and s.strip()
+    ]
+    scenario_text = ", ".join(AVAILABLE_SCENARIOS) if AVAILABLE_SCENARIOS else (
+        "minor_burn, minor_cut_bleeding, general_assessment"
+    )
+
+    lines = [
+        f"Symptoms: {normalized_symptoms if normalized_symptoms else 'none provided'}",
+        f"Responsive: {request.responsive}",
+        f"Breathing normal: {request.breathing_normal}",
+        f"Heavy bleeding: {request.heavy_bleeding}",
+        f"Requested scenario_key: {request.scenario_key.strip().lower() if request.scenario_key else 'none'}",
+        f"Country code: {request.country_code.strip().upper()}",
+        f"Available protocol scenarios: {scenario_text}"
+    ]
+
+    if request.context_notes and request.context_notes.strip():
+        lines.append(f"Context notes: {request.context_notes.strip()}")
+
+
+    return "\n".join(lines)
