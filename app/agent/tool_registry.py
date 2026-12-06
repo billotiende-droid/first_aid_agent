@@ -21,16 +21,31 @@ class RegisteredTool:
     args_model: type[BaseModel]
 
 
-
-
-
-
+TOOLS_REGISTRY: dict[str, RegisteredTool] = {
+    "evaluate_red_flags": RegisteredTool(
+        name="evaluate_red_flags",
+        func=evaluate_red_flags,
+        args_model=EvaluateRedFlagsArgs
+    ),
+    "get_first_aid_steps": RegisteredTool(
+        name="get_first_aid_steps",
+        func=get_first_aid_steps,
+        args_model=GetFirstAidStepsArgs
+    ),
+    "lookup_emergency_contacts": RegisteredTool(
+        name="lookup_emergency_contacts",
+        func=lookup_emergency_contacts,
+        args_model=LookupEmergencyContactsArgs
+    ),
+}
 
 TOOLS: dict[str, Callable[..., Any]] = {
-    "evaluate_red_flags": evaluate_red_flags,
-    "get_first_aid_steps": get_first_aid_steps,
-    "lookup_emergency_contacts": lookup_emergency_contacts,
+    name: tool.func for name, tool in TOOLS_REGISTRY.items()
 }
+
+
+
+
 
 def get_tool(name: str) -> Callable[..., Any]:
     try:
