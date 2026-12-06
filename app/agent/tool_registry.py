@@ -47,8 +47,14 @@ TOOLS: dict[str, Callable[..., Any]] = {
 
 
 
-def get_tool(name: str) -> Callable[..., Any]:
+def get_tool(name: str) -> RegisteredTool:
     try:
-        return TOOLS[name]
+        return TOOLS_REGISTRY[name]
     except KeyError as exc:
         raise KeyError(f"Unregistered tool: {name}") from exc
+
+
+def execute_tool(name: str, raw_args: dict[str, Any] | None = None) -> Any:
+    tool = get_tool(name)
+    validated_args = tool.args_model.model_validate(raw_args or {})
+    return tool.func(**validated_args.model_dump())
