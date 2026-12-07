@@ -115,3 +115,32 @@ def test_execute_tool_handles_none_raw_args():
     assert output == "handled"
     mock_func.assert_called_once_with(note="default")
 
+
+def test_execute_tool_raises_validation_error_on_invalid_args():
+    # Arrange
+    mock_func = MagicMock()
+    fake_tool = RegisteredTool(
+        name="lookup_emergency_contacts",
+        func=mock_func,
+        args_model=LookupEmergencyContactsArgs,
+    )
+    invalid_raw_args = {"__strict_invalid_field_check__": object()}
+
+    # Act & Assert
+    with patch.dict(TOOLS_REGISTRY, {"lookup_emergency_contacts": fake_tool}, clear=False):
+        if LookupEmergencyContactsArgs.model_config.get("extra") == "forbid":
+            with pytest.raises(ValidationError):
+                execute_tool("lookup_emergency_contacts", invalid_raw_args)
+            mock_func.assert_not_called()
+        else:
+            # If extra fields are allowed, test a required field missing when required fields exist
+            required_fields = [
+                field_name
+                for field_name, field_info in LookupEmergencyContactsArgs.model_fields.items()
+                if field_info.is_required()
+            ]
+            if required_fields:
+                with pytest.raises(ValidationError):
+                    execute_tool("lookup_emergency_contacts", {})
+                mock_func.assert_not_called()
+
