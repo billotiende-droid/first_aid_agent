@@ -94,3 +94,24 @@ def test_execute_tool_validates_and_forwards_args():
     assert output == {"status": "ok"}
     mock_func.assert_called_once_with(**sample_args)
 
+
+def test_execute_tool_handles_none_raw_args():
+    # Arrange
+    class OptionalArgs(BaseModel):
+        note: str = "default"
+
+    mock_func = MagicMock(return_value="handled")
+    fake_tool = RegisteredTool(
+        name="optional_tool",
+        func=mock_func,
+        args_model=OptionalArgs,
+    )
+
+    # Act
+    with patch.dict(TOOLS_REGISTRY, {"optional_tool": fake_tool}, clear=False):
+        output = execute_tool("optional_tool", None)
+
+    # Assert
+    assert output == "handled"
+    mock_func.assert_called_once_with(note="default")
+
