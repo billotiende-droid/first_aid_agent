@@ -27,3 +27,26 @@ def test_build_triage_user_prompt_normalizes_symptoms_and_codes():
     assert "Country code: KE" in lines
     assert not any(line.startswith("Context notes:") for line in lines)
 
+
+def test_build_triage_user_prompt_handles_missing_optional_fields():
+    request = TriageRequest(
+        symptoms=[],
+        responsive=False,
+        breathing_normal=False,
+        heavy_bleeding=True,
+        scenario_key=None,
+        country_code="us",
+        context_notes="   ",
+    )
+
+    prompt = build_triage_user_prompt(request)
+    lines = prompt.splitlines()
+
+    assert "Symptoms: none provided" in lines
+    assert "Responsive: False" in lines
+    assert "Breathing normal: False" in lines
+    assert "Heavy bleeding: True" in lines
+    assert "Requested scenario_key: none" in lines
+    assert "Country code: US" in lines
+    assert not any(line.startswith("Context notes:") for line in lines)
+
