@@ -50,3 +50,20 @@ def test_build_triage_user_prompt_handles_missing_optional_fields():
     assert "Country code: US" in lines
     assert not any(line.startswith("Context notes:") for line in lines)
 
+
+def test_build_triage_user_prompt_includes_trimmed_context_notes():
+    request = TriageRequest(
+        symptoms=["cut on palm"],
+        responsive=True,
+        breathing_normal=True,
+        heavy_bleeding=True,
+        scenario_key="minor_cut_bleeding",
+        country_code="ke",
+        context_notes="  Bleeding started 10 minutes ago; no known allergies.  ",
+    )
+
+    prompt = build_triage_user_prompt(request)
+    lines = prompt.splitlines()
+
+    assert "Context notes: Bleeding started 10 minutes ago; no known allergies." in lines
+
