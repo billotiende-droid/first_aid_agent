@@ -144,3 +144,11 @@ def test_execute_tool_raises_validation_error_on_invalid_args():
                     execute_tool("lookup_emergency_contacts", {})
                 mock_func.assert_not_called()
 
+
+def test_execute_tool_raises_key_error_for_unregistered_tool():
+    # Arrange
+    missing_name = "missing_tool"
+
+    # Act & Assert
+    with pytest.raises(KeyError, match=f"Unregistered tool: {missing_name}"):
+        execute_tool(missing_name, {"foo": "bar"})
