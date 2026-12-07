@@ -67,3 +67,21 @@ def test_build_triage_user_prompt_includes_trimmed_context_notes():
 
     assert "Context notes: Bleeding started 10 minutes ago; no known allergies." in lines
 
+
+def test_build_triage_user_prompt_uses_fallback_scenarios_when_empty():
+    request = TriageRequest(
+        symptoms=["cough"],
+        responsive=True,
+        breathing_normal=True,
+        heavy_bleeding=False,
+        scenario_key="general_assessment",
+        country_code="ke",
+    )
+
+    with patch("app.agent.prompts.AVAILABLE_SCENARIOS", []):
+        prompt = build_triage_user_prompt(request)
+
+    assert (
+        "Available protocol scenarios: minor_burn, minor_cut_bleeding, general_assessment"
+        in prompt.splitlines()
+    )
