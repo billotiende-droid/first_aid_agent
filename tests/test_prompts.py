@@ -1,0 +1,29 @@
+from unittest.mock import patch
+import pytest
+
+from app.schemas.requests import TriageRequest
+from app.agent.prompts import build_triage_user_prompt
+
+
+def test_build_triage_user_prompt_normalizes_symptoms_and_codes():
+    request = TriageRequest(
+        symptoms=["  Minor Burn ", "", "   ", "Dizziness\n"],
+        responsive=True,
+        breathing_normal=True,
+        heavy_bleeding=False,
+        scenario_key="  MINOR_BURN ",
+        country_code=" ke ",
+        context_notes=None,
+    )
+
+    prompt = build_triage_user_prompt(request)
+    lines = prompt.splitlines()
+
+    assert "Symptoms: ['minor burn', 'dizziness']" in lines
+    assert "Responsive: True" in lines
+    assert "Breathing normal: True" in lines
+    assert "Heavy bleeding: False" in lines
+    assert "Requested scenario_key: minor_burn" in lines
+    assert "Country code: KE" in lines
+    assert not any(line.startswith("Context notes:") for line in lines)
+
