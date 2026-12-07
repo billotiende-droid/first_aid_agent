@@ -45,3 +45,52 @@ def test_registry_and_callable_map_wiring():
         assert entry.args_model is expected_model
         assert TOOLS[name] is entry.func
 
+
+def test_registered_tool_is_frozen():
+    # Arrange
+    tool = TOOLS_REGISTRY["evaluate_red_flags"]
+
+    # Act & Assert
+    with pytest.raises(FrozenInstanceError):
+        tool.name = "mutated_name"  # type: ignore[misc]
+
+
+def test_get_tool_returns_registered_tool():
+    # Arrange
+    tool_name = "get_first_aid_steps"
+
+    # Act
+    result = get_tool(tool_name)
+
+    # Assert
+    assert result is TOOLS_REGISTRY[tool_name]
+    assert result.name == tool_name
+
+
+def test_get_tool_raises_key_error_for_unknown_tool():
+    # Arrange
+    unknown_name = "non_existent_tool"
+
+    # Act & Assert
+    with pytest.raises(KeyError, match=f"Unregistered tool: {unknown_name}"):
+        get_tool(unknown_name)
+
+
+def test_execute_tool_validates_and_forwards_args():
+    # Arrange
+    mock_func = MagicMock(return_value={"status": "ok"})
+    fake_tool = RegisteredTool(
+        name="get_first_aid_steps",
+        func=mock_func,
+        args_model=GetFirstAidStepsArgs,
+    )
+    sample_args = GetFirstAidStepsArgs.model_construct(scenario_key="minor_burn").model_dump()
+
+    # Act
+    with patch.dict(TOOLS_REGISTRY, {"get_first_aid_steps": fake_tool}, clear=False):
+        output = execute_tool("get_first_aid_steps", sample_args)
+
+    # Assert
+    assert output == {"status": "ok"}
+    mock_func.assert_called_once_with(**sample_args)
+
