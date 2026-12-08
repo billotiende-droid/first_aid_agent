@@ -54,3 +54,21 @@ def call_ollama_chat(
     )  
     with request.urlopen(req, timeout=timeout_seconds) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
+
+OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.3"))   
+
+class TriageOrchestrator:
+    def __init__(
+            self,
+            model: str = OLLAMA_MODEL,
+            base_url: str = OLLAMA_BASE_URL,
+            use_llm: bool = True,
+            max_tool_rounds: int = 3,
+            temperature: float = OLLAMA_TEMPERATURE,
+    ) -> None:
+        self.model = model
+        self.base_url=base_url.rstrip("/")
+        self.use_llm = use_llm
+        self.max_tool_rounds = max_tool_rounds
+        self.temperature = temperature
