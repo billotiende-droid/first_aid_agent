@@ -144,11 +144,11 @@ class TriageOrchestrator:
                 )
                 emergency_guidance = contacts_data.get("guidance") or contacts_data.get("emergency_guidance")
 
-            explanation = self._build_fallback_explanation(
-                    urgency=urgency,
-                    red_flags=red_flags,
-                    call_emergency_now=call_emergency_now,
-                )
+        explanation = self._build_fallback_explanation(
+                urgency=urgency,
+                red_flags=red_flags,
+                call_emergency_now=call_emergency_now,
+            )
 
         # Step 4 Optional Ollama tool-calling and narrative refinement
         if self.use_llm:
