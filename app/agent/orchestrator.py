@@ -123,5 +123,26 @@ class TriageOrchestrator:
                     or []
                 )
                 seek_care_if = protocol_data.get("seek_care_if")
-        
-                
+
+
+        # Step 3: Emergency contact looku[ for high/urgent cases
+        emergency_numbers: list[str] = []
+        emergency_guidance: str | None = None
+        if call_emergency_now or urgency in ("RED EMERGENCY", "YELLOW URGENT"):
+            contacts_data = execute_tool(
+                "lookup_emergency_contacts",
+                {"country_code": country_code}
+            )
+            if isinstance(contacts_data, dict):
+                emergency_numbers = list(
+                    contacts_data.get("emergency_numbers")
+                    or contacts_data.get("numbers")
+                    or []
+                )
+                emergency_guidance = contacts_data.get("guidance") or contacts_data.get("emergency_guidance")
+
+            explanation = self._build_fallback_explanation(
+                    urgency=urgency,
+                    red_flags=red_flags,
+                    call_emergency_now=call_emergency_now,
+                )
