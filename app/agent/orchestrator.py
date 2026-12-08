@@ -226,7 +226,20 @@ class TriageOrchestrator:
                     if isinstance(raw_args, str):
                         raw_args = json.loads(raw_args)
                     if not tool_name:
-                        continue        
+                        continue   
+                    tool_output = execute_tool(tool_name, raw_args)
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "name": tool_name,
+                            "content": json.dumps(tool_output),
+                        }
+                    )
+        except (error.URLError, TimeoutError, json.JSONDecodeError, KeyError, ValueError):
+            return fallback_explanation
+
+        return fallback_explanation   
+
 
 
 
