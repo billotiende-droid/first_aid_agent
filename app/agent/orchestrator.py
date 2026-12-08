@@ -92,4 +92,22 @@ class TriageOrchestrator:
             },
         )
 
-        urgency =
+        urgency = _normalize_urgency(
+            triage_result.get("triage_level"),
+            has_symptoms=bool(normalized_symptoms),
+        )
+        call_emergency_now = bool(
+            triage_result.get("call_emergency_now", urgency == "RED EMERGENCY")
+        )
+        red_flags = list(triage_result.get("red_flags_detected") or [])
+
+        # step 2: Optional First Aid lookup
+        protocol_title: str | None = None
+        immediate_actions : list[str] = []
+        seek_care_if: str | None = None
+        scenario_key = (
+            triage_request.scenario_key.strip().lower()
+            if triage_request.scenario_key and triage_request.scenario_key.strip()
+            else None
+        )
+       
