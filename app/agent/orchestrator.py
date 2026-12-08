@@ -147,29 +147,29 @@ class TriageOrchestrator:
                     call_emergency_now=call_emergency_now,
                 )
 
-            # Step 4 Optional Ollama tool-calling and narrative refinement
-            if self.use_llm:
-                llm_explanation = self._run_ollama_loop(
-                    triage_request=triage_request,
-                    fallback_explanation=explanation
-                )
-                if llm_explanation:
-                    explanation = llm_explanation
+        # Step 4 Optional Ollama tool-calling and narrative refinement
+        if self.use_llm:
+            llm_explanation = self._run_ollama_loop(
+                triage_request=triage_request,
+                fallback_explanation=explanation
+            )
+            if llm_explanation:
+                explanation = llm_explanation
 
-            return TriageResponse (
-                urgency=urgency,
-                call_emergency_now=call_emergency_now,
-                scenario_key=scenario_key,
-                protocol_title=protocol_title,
-                red_flags_detected=red_flags,
-                immediate_actions=immediate_actions,
-                seek_care_if=seek_care_if,
-                country_code=country_code,
-                emergency_numbers=emergency_numbers,
-                emergency_guidance=emergency_guidance,
-                explanation=explanation,
-                disclaimer=DEFAULT_DISCLAIMER
+        return TriageResponse (
+            urgency=urgency,
+            call_emergency_now=call_emergency_now,
+            scenario_key=scenario_key,
+            protocol_title=protocol_title,
+            red_flags_detected=red_flags,
+            immediate_actions=immediate_actions,
+            seek_care_if=seek_care_if,
+            country_code=country_code,
+            emergency_numbers=emergency_numbers,
+            emergency_guidance=emergency_guidance,
+            explanation=explanation,
+            disclaimer=DEFAULT_DISCLAIMER
 
-            )        
+        )        
 
 
