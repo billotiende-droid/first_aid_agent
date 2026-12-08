@@ -220,7 +220,13 @@ class TriageOrchestrator:
                     return content or fallback_explanation
 
                 for call in tool_calls:
-                    fn 
+                    fn = call.get("function") or {}
+                    tool_name = fn.get("name")
+                    raw_args = fn.get("arguments") or {}
+                    if isinstance(raw_args, str):
+                        raw_args = json.loads(raw_args)
+                    if not tool_name:
+                        continue        
 
 
 
