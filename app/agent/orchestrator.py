@@ -72,3 +72,24 @@ class TriageOrchestrator:
         self.use_llm = use_llm
         self.max_tool_rounds = max_tool_rounds
         self.temperature = temperature
+
+    def run(self, triage_request: TriageRequest) -> TriageResponse:
+        normalized_symptoms = [
+            s.strip().lower()
+            for s in triage_request.symptoms
+            if isinstance (s, str) and s.strip()
+        ] 
+        country_code = triage_request.country_code.strip().upper() or "KE"
+
+
+        triage_result = execute_tool(
+            "evaluate_red_flags",
+            {
+                "symptoms": normalized_symptoms,
+                "responsive": triage_request.responsive,
+                "breathing_normal": triage_request.breathing_normal,
+                "heavy_bleeding": triage_request.heavy_bleeding,
+            },
+        )
+
+        urgency =
