@@ -26,4 +26,31 @@ def _normalize_urgency(raw_level: str | None, has_symptoms: bool) -> Urgency_lev
     if cleaned in mapping:
         return mapping[cleaned]
     return "UNDETERMINED" if not has_symptoms else "GREEN FIRST AID"
-    
+
+
+def call_ollama_chat(
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        temperature: float = 0.3,
+        timeout_seconds: float = 30.0,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "model": OLLAMA_MODEL,
+        "messages": messages,
+        "stream": False,
+        "options": {
+            "temperature": temperature,
+        },
+    }
+    if tools:
+        payload["tools"] = tools
+
+
+    req = request.Request(
+        url=f"{OLLAMA_BASE_URL}/api/chat",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )  
+    with request.urlopen(req, timeout=timeout_seconds) as resp:
+        return json.loads(resp.read().decode("utf-8"))
