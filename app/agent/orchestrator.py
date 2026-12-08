@@ -33,9 +33,12 @@ def call_ollama_chat(
         tools: list[dict[str, Any]] | None = None,
         temperature: float = 0.3,
         timeout_seconds: float = 30.0,
+        model: str = OLLAMA_MODEL,
+        base_url: str = OLLAMA_BASE_URL,
 ) -> dict[str, Any]:
+    resolved_base_url = base_url.rstrip("/")
     payload: dict[str, Any] = {
-        "model": OLLAMA_MODEL,
+        "model": model,
         "messages": messages,
         "stream": False,
         "options": {
@@ -47,7 +50,7 @@ def call_ollama_chat(
 
 
     req = request.Request(
-        url=f"{OLLAMA_BASE_URL}/api/chat",
+        url=f"{resolved_base_url}/api/chat",
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
@@ -188,6 +191,36 @@ class TriageOrchestrator:
         if urgency == "UNDETERMINED":
             return "Classified as UNDETERMINED because no clear symptoms were provided with normal vitals."
         return "Classified as GREEN FIRST AID with no immediate red-flag indicators."
+
+    def _run_ollama_loop(
+            self,
+            triage_request: TriageRequest,
+            fallback_explanation: str,
+    ) -> str | None:
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": build_triage_user_prompt(triage_request)}
+        ]
+
+        try:
+            for _ in range(self.max_tool_rounds, ):
+                response_data = call_ollama_chat(
+                    messages=messages,
+                    tools=TOOLS,
+                    temperature=self.temperature,
+                    model=self.model,
+                    base_url=self.base_url,
+                )
+                assistant_msg = response_data.get("message") or {}
+                messages.append(assistant_msg)
+
+                tool_calls = assistant_msg.get("tool_calls") or []
+                if not tool_calls:
+                    content = (assistant_msg.get("content") or "").strip()
+                    return content or fallback_explanation
+
+                for call in tool_calls:
+                    fn 
 
 
 
