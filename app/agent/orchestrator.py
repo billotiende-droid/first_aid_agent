@@ -110,4 +110,18 @@ class TriageOrchestrator:
             if triage_request.scenario_key and triage_request.scenario_key.strip()
             else None
         )
-       
+        if scenario_key:
+            protocol_data = execute_tool(
+                "get_first_aid_steps",
+                {"scenario_key": scenario_key}
+            )
+            if isinstance(protocol_data, dict):
+                protocol_title = protocol_data.get("title") or protocol_data.get("protocol_title")
+                immediate_actions = list(
+                    protocol_data.get("steps")
+                    or protocol_data.get("immediate_actions")
+                    or []
+                )
+                seek_care_if = protocol_data.get("seek_care_if")
+        
+                
