@@ -170,6 +170,24 @@ class TriageOrchestrator:
             explanation=explanation,
             disclaimer=DEFAULT_DISCLAIMER
 
-        )        
+        )   
+
+    def _build_fallback_explanation(
+            self,
+            urgency: Urgency_level,
+            red_flags: list[str],
+            call_emergency_now: bool,
+    )  -> str:
+        if urgency == "RED EMERGENCY" or call_emergency_now:
+            flags_text = ", ".join(red_flags) if red_flags else "critical vitals or symptoms"
+            return f"Classified as RED EMERGENCY due to {flags_text}. Seek immediate emergency care."
+
+        if urgency == "YELLOW URGENT":
+            return "Classified as YELLOW URGENT. Arrange prompt medical evaluation."
+
+        if urgency == "UNDETERMINED":
+            return "Classified as UNDETERMINED because no clear symptoms were provided with normal vitals."
+        return "Classified as GREEN FIRST AID with no immediate red-flag indicators."
+
 
 
