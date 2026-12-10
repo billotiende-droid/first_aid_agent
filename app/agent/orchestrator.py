@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 
-from app.providers.ollama_provider import (
+from providers.ollama_provider import (
     DEFAULT_OLLAMA_BASE_URL,
     DEFAULT_OLLAMA_MODEL,
     DEFAULT_OLLAMA_TEMPERATURE,
