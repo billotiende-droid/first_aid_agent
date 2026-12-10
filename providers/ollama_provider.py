@@ -96,3 +96,24 @@ class OllamaProvider:
             assistant_msg = response_data.get("message")
             if not isinstance(assistant_msg, dict):
                 raise OllamaProviderError("Missing or invalid 'message' object in Ollama response.")
+
+            messages.append(assistant_msg)
+            tool_calls = assistant_msg.get("tool_calls") or []
+            if not tool_calls:
+                content = (assistant_msg.get("content") or "").strip()
+                return content or None
+
+            for call in tool_calls:
+                tool_name, tool_args, parse_error = self._parse_tool_call(call)
+                if not tool_name:
+                    continue
+
+                if parse_error:  # Feed bad arguments back so model can retry
+                    logger.warning("Tool '%s' had bad arguments in round %s: %s", tool_name, round_idx + 1, parse_error)
+                    tool_output = {"error": parse_error}
+                else:
+                    try:
+                        tool_output = tool_executor(tool_name, tool_args)
+                    except Exception as exc:  # Feed tool error back so model can recover
+                        logger.warning("Tool '%s' failed during round %s: %s", tool_name, round_idx + 1, exc)
+                        tool_output = {"error": f"Tool '{tool_name}' execution failed: {exc}"}
