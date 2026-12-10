@@ -17,3 +17,24 @@ DEFAULT_OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
 DEFAULT_OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.3"))
 DEFAULT_OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "30.0"))
 
+
+class OllamaProviderError(RuntimeError):
+    """Raised when the Ollama backend fails or returns an unparseable payload."""
+
+
+@dataclass(frozen=True)
+class OllamaConfig:
+    """Immutable runtime configuration for connecting to an Ollama instance."""
+
+    model: str = DEFAULT_OLLAMA_MODEL
+    base_url: str = DEFAULT_OLLAMA_BASE_URL
+    temperature: float = DEFAULT_OLLAMA_TEMPERATURE
+    timeout_seconds: float = DEFAULT_OLLAMA_TIMEOUT
+    max_tool_rounds: int = 3
+
+    def normalized_base_url(self) -> str:
+        return self.base_url.rstrip("/")
+
+
+ToolExecutor = Callable[[str, dict[str, Any]], Any]
+
