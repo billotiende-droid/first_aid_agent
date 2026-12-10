@@ -38,3 +38,41 @@ class OllamaConfig:
 
 ToolExecutor = Callable[[str, dict[str, Any]], Any]
 
+
+class OllamaProvider:
+    """Handles chat completions and bounded tool-calling loops against Ollama."""
+
+    def __init__(self, config: OllamaConfig | None = None) -> None:
+        self.config = config or OllamaConfig()
+        self._client = Client(
+            host=self.config.normalized_base_url(),
+            timeout=self.config.timeout_seconds,
+        )
+
+    def chat(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        temperature: float | None = None,
+    ) -> dict[str, Any]:
+        """Send a single non-streaming chat request and return the response as a plain dict."""
+        resolved_temp = self.config.temperature if temperature is None else temperature
+        try:
+            response = self._client.chat(
+                model=self.config.model,
+                messages=messages,
+                tools=tools or None,
+                stream=False,
+                options={"temperature": resolved_temp},
+            )
+        except ResponseError as exc:
+            raise OllamaProviderError(f"Ollama HTTP {exc.status_code}: {exc.error}") from exc
+        except (ConnectionError, httpx.HTTPError) as exc:
+            raise OllamaProviderError(f"Ollama connection failed: {exc}") from exc
+        except (RequestError, ValidationError, json.JSONDecodeError) as exc:
+            raise OllamaProviderError(f"Invalid Ollama request or response: {exc}") from exc
+
+        # exclude_none keeps the assistant message clean when it is sent back next round.
+        return response.model_dump(exclude_none=True)
+
+    
