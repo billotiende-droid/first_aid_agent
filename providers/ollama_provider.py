@@ -117,3 +117,19 @@ class OllamaProvider:
                     except Exception as exc:  # Feed tool error back so model can recover
                         logger.warning("Tool '%s' failed during round %s: %s", tool_name, round_idx + 1, exc)
                         tool_output = {"error": f"Tool '{tool_name}' execution failed: {exc}"}
+
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_name": tool_name,
+                        "content": json.dumps(tool_output, default=str),
+                    }
+                )
+
+        # Tool rounds used up: ask once more without tools so the last results are not wasted.
+        logger.warning("Ollama reached max_tool_rounds (%s); requesting final answer without tools.", self.config.max_tool_rounds)
+        final_msg = self.chat(messages=messages).get("message")
+        if not isinstance(final_msg, dict):
+            raise OllamaProviderError("Missing or invalid 'message' object in Ollama response.")
+        content = (final_msg.get("content") or "").strip()
+        return content or None
