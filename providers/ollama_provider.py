@@ -133,3 +133,30 @@ class OllamaProvider:
             raise OllamaProviderError("Missing or invalid 'message' object in Ollama response.")
         content = (final_msg.get("content") or "").strip()
         return content or None
+
+    @staticmethod
+    def _parse_tool_call(call: dict[str, Any]) -> tuple[str | None, dict[str, Any], str | None]:
+        """Normalize Ollama tool_call entries into (tool_name, args_dict, parse_error)."""
+        if not isinstance(call, dict):
+            return None, {}, None
+
+        fn = call.get("function") or {}
+        if not isinstance(fn, dict):
+            return None, {}, None
+
+        tool_name = fn.get("name")
+        if not isinstance(tool_name, str) or not tool_name.strip():
+            return None, {}, None
+        tool_name = tool_name.strip()
+
+        raw_args = fn.get("arguments") or {}
+        if isinstance(raw_args, str):
+            try:
+                raw_args = json.loads(raw_args)
+            except json.JSONDecodeError as exc:
+                return tool_name, {}, f"Malformed JSON arguments for tool '{tool_name}': {exc}"
+
+        if not isinstance(raw_args, dict):
+            return tool_name, {}, None
+
+        return tool_name, raw_args, None
