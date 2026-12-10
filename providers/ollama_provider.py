@@ -75,4 +75,24 @@ class OllamaProvider:
         # exclude_none keeps the assistant message clean when it is sent back next round.
         return response.model_dump(exclude_none=True)
 
-    
+    def run_tool_loop(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        tools: list[dict[str, Any]],
+        tool_executor: ToolExecutor,
+    ) -> str | None:
+        """
+        Execute a bounded tool-calling conversation and return the final assistant text.
+        Returns None if the model produces empty text or exhausts max_tool_rounds.
+        """
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+
+        for round_idx in range(self.config.max_tool_rounds):
+            response_data = self.chat(messages=messages, tools=tools)
+            assistant_msg = response_data.get("message")
+            if not isinstance(assistant_msg, dict):
+                raise OllamaProviderError("Missing or invalid 'message' object in Ollama response.")
