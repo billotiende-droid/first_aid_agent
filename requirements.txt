@@ -1,2 +1,7 @@
-pytest = "*"
-pydantic = "*"
+fastapi
+httpx
+ollama
+pydantic
+pytest
+python-dotenv
+uvicorn
