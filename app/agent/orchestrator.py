@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 
 from providers.ollama_provider import (
@@ -15,6 +16,8 @@ from app.agent.tool_registry import execute_tool
 from app.schemas.requests import TriageRequest
 from app.schemas.responses import TriageResponse, Urgency_level
 from app.schemas.tool_schemas import TOOLS
+
+logger = logging.getLogger(__name__)
 
 
 def _normalize_urgency(raw_level: str | None, has_symptoms: bool) -> Urgency_level:
@@ -210,6 +213,11 @@ class TriageOrchestrator:
                 tools=TOOLS,
                 tool_executor=execute_tool,
             )
-            return refined or fallback_explanation
-        except OllamaProviderError:
+        except OllamaProviderError as exc:
+            logger.warning("LLM explanation failed, using template explanation: %s", exc)
             return fallback_explanation
+
+        if not refined:
+            logger.warning("LLM returned no explanation, using template explanation.")
+            return fallback_explanation
+        return refined
