@@ -91,6 +91,7 @@ class TriageOrchestrator:
             triage_result.get("call_emergency_now", urgency == "RED EMERGENCY")
         )
         red_flags = list(triage_result.get("red_flags_detected") or [])
+        urgent_flags = list(triage_result.get("urgent_flags_detected") or [])
 
         # Step 2: Optional first-aid protocol lookup
         protocol_title: str | None = None
@@ -139,6 +140,7 @@ class TriageOrchestrator:
             urgency=urgency,
             red_flags=red_flags,
             call_emergency_now=call_emergency_now,
+            urgent_flags=urgent_flags,
         )
 
         # Step 4: Optional Ollama tool-calling and narrative refinement
@@ -156,6 +158,7 @@ class TriageOrchestrator:
             scenario_key=scenario_key,
             protocol_title=protocol_title,
             red_flags_detected=red_flags,
+            urgent_flags_detected=urgent_flags,
             immediate_actions=immediate_actions,
             seek_care_if=seek_care_if,
             country_code=country_code,
@@ -170,6 +173,7 @@ class TriageOrchestrator:
         urgency: Urgency_level,
         red_flags: list[str],
         call_emergency_now: bool,
+        urgent_flags: list[str] | None = None,
     ) -> str:
         if urgency == "RED EMERGENCY" or call_emergency_now:
             flags_text = ", ".join(red_flags) if red_flags else "critical vitals or symptoms"
@@ -179,6 +183,11 @@ class TriageOrchestrator:
             )
 
         if urgency == "YELLOW URGENT":
+            if urgent_flags:
+                return (
+                    f"Classified as YELLOW URGENT due to {', '.join(urgent_flags)}. "
+                    "Arrange prompt medical evaluation."
+                )
             return "Classified as YELLOW URGENT. Arrange prompt medical evaluation."
 
         if urgency == "UNDETERMINED":
