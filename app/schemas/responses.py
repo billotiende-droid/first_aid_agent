@@ -14,6 +14,7 @@ class TriageResponse(BaseModel):
     scenario_key: str | None = None
     protocol_title: str | None = None
     red_flags_detected: list[str] = Field(default_factory=list)
+    urgent_flags_detected: list[str] = Field(default_factory=list)
     immediate_actions: list[str] = Field(default_factory=list)
     seek_care_if: str | None = None
     country_code: str | None = None

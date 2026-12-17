@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 
 from providers.ollama_provider import (
@@ -15,6 +16,8 @@ from app.agent.tool_registry import execute_tool
 from app.schemas.requests import TriageRequest
 from app.schemas.responses import TriageResponse, Urgency_level
 from app.schemas.tool_schemas import TOOLS
+
+logger = logging.getLogger(__name__)
 
 
 def _normalize_urgency(raw_level: str | None, has_symptoms: bool) -> Urgency_level:
@@ -91,6 +94,7 @@ class TriageOrchestrator:
             triage_result.get("call_emergency_now", urgency == "RED EMERGENCY")
         )
         red_flags = list(triage_result.get("red_flags_detected") or [])
+        urgent_flags = list(triage_result.get("urgent_flags_detected") or [])
 
         # Step 2: Optional first-aid protocol lookup
         protocol_title: str | None = None
@@ -139,6 +143,7 @@ class TriageOrchestrator:
             urgency=urgency,
             red_flags=red_flags,
             call_emergency_now=call_emergency_now,
+            urgent_flags=urgent_flags,
         )
 
         # Step 4: Optional Ollama tool-calling and narrative refinement
@@ -156,6 +161,7 @@ class TriageOrchestrator:
             scenario_key=scenario_key,
             protocol_title=protocol_title,
             red_flags_detected=red_flags,
+            urgent_flags_detected=urgent_flags,
             immediate_actions=immediate_actions,
             seek_care_if=seek_care_if,
             country_code=country_code,
@@ -170,6 +176,7 @@ class TriageOrchestrator:
         urgency: Urgency_level,
         red_flags: list[str],
         call_emergency_now: bool,
+        urgent_flags: list[str] | None = None,
     ) -> str:
         if urgency == "RED EMERGENCY" or call_emergency_now:
             flags_text = ", ".join(red_flags) if red_flags else "critical vitals or symptoms"
@@ -179,6 +186,11 @@ class TriageOrchestrator:
             )
 
         if urgency == "YELLOW URGENT":
+            if urgent_flags:
+                return (
+                    f"Classified as YELLOW URGENT due to {', '.join(urgent_flags)}. "
+                    "Arrange prompt medical evaluation."
+                )
             return "Classified as YELLOW URGENT. Arrange prompt medical evaluation."
 
         if urgency == "UNDETERMINED":
@@ -201,6 +213,11 @@ class TriageOrchestrator:
                 tools=TOOLS,
                 tool_executor=execute_tool,
             )
-            return refined or fallback_explanation
-        except OllamaProviderError:
+        except OllamaProviderError as exc:
+            logger.warning("LLM explanation failed, using template explanation: %s", exc)
             return fallback_explanation
+
+        if not refined:
+            logger.warning("LLM returned no explanation, using template explanation.")
+            return fallback_explanation
+        return refined

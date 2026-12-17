@@ -15,7 +15,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
 DEFAULT_OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
 DEFAULT_OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.3"))
-DEFAULT_OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "30.0"))
+DEFAULT_OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "60.0"))
+# Thinking models (e.g. qwen3) reason before answering, which is far too slow on CPU.
+DEFAULT_OLLAMA_THINK = os.getenv("OLLAMA_THINK", "false").strip().lower() in ("1", "true", "yes")
 
 
 class OllamaProviderError(RuntimeError):
@@ -31,6 +33,7 @@ class OllamaConfig:
     temperature: float = DEFAULT_OLLAMA_TEMPERATURE
     timeout_seconds: float = DEFAULT_OLLAMA_TIMEOUT
     max_tool_rounds: int = 3
+    think: bool = DEFAULT_OLLAMA_THINK
 
     def normalized_base_url(self) -> str:
         return self.base_url.rstrip("/")
@@ -63,6 +66,7 @@ class OllamaProvider:
                 messages=messages,
                 tools=tools or None,
                 stream=False,
+                think=self.config.think,
                 options={"temperature": resolved_temp},
             )
         except ResponseError as exc:
