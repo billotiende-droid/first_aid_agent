@@ -1,16 +1,13 @@
 from __future__ import annotations
 
 import json
-import logging
 import os
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
 import httpx
 from ollama import Client, RequestError, ResponseError
 from pydantic import ValidationError
-
-logger = logging.getLogger(__name__)
 
 DEFAULT_OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
 DEFAULT_OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
@@ -32,18 +29,14 @@ class OllamaConfig:
     base_url: str = DEFAULT_OLLAMA_BASE_URL
     temperature: float = DEFAULT_OLLAMA_TEMPERATURE
     timeout_seconds: float = DEFAULT_OLLAMA_TIMEOUT
-    max_tool_rounds: int = 3
     think: bool = DEFAULT_OLLAMA_THINK
 
     def normalized_base_url(self) -> str:
         return self.base_url.rstrip("/")
 
 
-ToolExecutor = Callable[[str, dict[str, Any]], Any]
-
-
 class OllamaProvider:
-    """Handles chat completions and bounded tool-calling loops against Ollama."""
+    """Sends chat completions to an Ollama server."""
 
     def __init__(self, config: OllamaConfig | None = None) -> None:
         self.config = config or OllamaConfig()
@@ -76,7 +69,6 @@ class OllamaProvider:
         except (RequestError, ValidationError, json.JSONDecodeError) as exc:
             raise OllamaProviderError(f"Invalid Ollama request or response: {exc}") from exc
 
-        # exclude_none keeps the assistant message clean when it is sent back next round.
         return response.model_dump(exclude_none=True)
 
     def generate(self, system_prompt: str, user_prompt: str) -> str | None:
@@ -95,89 +87,3 @@ class OllamaProvider:
             raise OllamaProviderError("Missing or invalid 'message' object in Ollama response.")
         content = (message.get("content") or "").strip()
         return content or None
-
-    def run_tool_loop(
-        self,
-        system_prompt: str,
-        user_prompt: str,
-        tools: list[dict[str, Any]],
-        tool_executor: ToolExecutor,
-    ) -> str | None:
-        """
-        Execute a bounded tool-calling conversation and return the final assistant text.
-        Returns None if the model produces empty text or exhausts max_tool_rounds.
-        """
-        messages: list[dict[str, Any]] = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ]
-
-        for round_idx in range(self.config.max_tool_rounds):
-            response_data = self.chat(messages=messages, tools=tools)
-            assistant_msg = response_data.get("message")
-            if not isinstance(assistant_msg, dict):
-                raise OllamaProviderError("Missing or invalid 'message' object in Ollama response.")
-
-            messages.append(assistant_msg)
-            tool_calls = assistant_msg.get("tool_calls") or []
-            if not tool_calls:
-                content = (assistant_msg.get("content") or "").strip()
-                return content or None
-
-            for call in tool_calls:
-                tool_name, tool_args, parse_error = self._parse_tool_call(call)
-                if not tool_name:
-                    continue
-
-                if parse_error:  # Feed bad arguments back so model can retry
-                    logger.warning("Tool '%s' had bad arguments in round %s: %s", tool_name, round_idx + 1, parse_error)
-                    tool_output = {"error": parse_error}
-                else:
-                    try:
-                        tool_output = tool_executor(tool_name, tool_args)
-                    except Exception as exc:  # Feed tool error back so model can recover
-                        logger.warning("Tool '%s' failed during round %s: %s", tool_name, round_idx + 1, exc)
-                        tool_output = {"error": f"Tool '{tool_name}' execution failed: {exc}"}
-
-                messages.append(
-                    {
-                        "role": "tool",
-                        "tool_name": tool_name,
-                        "content": json.dumps(tool_output, default=str),
-                    }
-                )
-
-        # Tool rounds used up: ask once more without tools so the last results are not wasted.
-        logger.warning("Ollama reached max_tool_rounds (%s); requesting final answer without tools.", self.config.max_tool_rounds)
-        final_msg = self.chat(messages=messages).get("message")
-        if not isinstance(final_msg, dict):
-            raise OllamaProviderError("Missing or invalid 'message' object in Ollama response.")
-        content = (final_msg.get("content") or "").strip()
-        return content or None
-
-    @staticmethod
-    def _parse_tool_call(call: dict[str, Any]) -> tuple[str | None, dict[str, Any], str | None]:
-        """Normalize Ollama tool_call entries into (tool_name, args_dict, parse_error)."""
-        if not isinstance(call, dict):
-            return None, {}, None
-
-        fn = call.get("function") or {}
-        if not isinstance(fn, dict):
-            return None, {}, None
-
-        tool_name = fn.get("name")
-        if not isinstance(tool_name, str) or not tool_name.strip():
-            return None, {}, None
-        tool_name = tool_name.strip()
-
-        raw_args = fn.get("arguments") or {}
-        if isinstance(raw_args, str):
-            try:
-                raw_args = json.loads(raw_args)
-            except json.JSONDecodeError as exc:
-                return tool_name, {}, f"Malformed JSON arguments for tool '{tool_name}': {exc}"
-
-        if not isinstance(raw_args, dict):
-            return tool_name, {}, None
-
-        return tool_name, raw_args, None
