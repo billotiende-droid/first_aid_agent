@@ -266,3 +266,32 @@ class BedrockProvider:
             if isinstance(block, dict) and isinstance(block.get("text"), str)
         ).strip()
         return text or None
+
+    @staticmethod
+    def _run_tool(tool_use: Any, tool_executor: ToolExecutor, round_idx: int) -> dict[str, Any]:
+        """Run one toolUse block and return the matching toolResult block."""
+        tool_use_id = tool_use.get("toolUseId") if isinstance(tool_use, dict) else None
+        if not isinstance(tool_use_id, str) or not tool_use_id:
+            raise BedrockProviderError("toolUse block has no toolUseId, so its result cannot be returned.")
+
+        name = tool_use.get("name")
+        tool_input = tool_use.get("input")
+        status = "success"
+        if not isinstance(name, str) or not name.strip():
+            output: Any = {"error": "Tool call has no tool name."}
+            status = "error"
+        elif not isinstance(tool_input, dict):
+            output = {"error": f"Arguments for tool '{name}' must be a JSON object."}
+            status = "error"
+        else:
+            try:
+                output = tool_executor(name.strip(), tool_input)
+            except Exception as exc:  # Feed tool errors back so the model can recover
+                logger.warning("Tool '%s' failed during round %s: %s", name, round_idx + 1, type(exc).__name__)
+                output = {"error": f"Tool '{name}' execution failed: {exc}"}
+                status = "error"
+
+        # toolResult json must be a JSON object; round-trip to drop anything not serializable.
+        payload = output if isinstance(output, dict) else {"result": output}
+        payload = json.loads(json.dumps(payload, default=str))
+        return {"toolResult": {"toolUseId": tool_use_id, "content": [{"json": payload}], "status": status}}
