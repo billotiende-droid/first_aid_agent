@@ -4,11 +4,13 @@ import json
 import logging
 import os
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
 import httpx
 from ollama import Client, RequestError, ResponseError
 from pydantic import ValidationError
+
+from providers.base import LLMProviderError, ToolExecutor
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +22,7 @@ DEFAULT_OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "60.0"))
 DEFAULT_OLLAMA_THINK = os.getenv("OLLAMA_THINK", "false").strip().lower() in ("1", "true", "yes")
 
 
-class OllamaProviderError(RuntimeError):
+class OllamaProviderError(LLMProviderError):
     """Raised when the Ollama backend fails or returns an unparseable payload."""
 
 
@@ -32,24 +34,27 @@ class OllamaConfig:
     base_url: str = DEFAULT_OLLAMA_BASE_URL
     temperature: float = DEFAULT_OLLAMA_TEMPERATURE
     timeout_seconds: float = DEFAULT_OLLAMA_TIMEOUT
-    max_tool_rounds: int = 3
     think: bool = DEFAULT_OLLAMA_THINK
+    max_tool_rounds: int = 3
 
     def normalized_base_url(self) -> str:
         return self.base_url.rstrip("/")
 
 
-ToolExecutor = Callable[[str, dict[str, Any]], Any]
-
-
 class OllamaProvider:
-    """Handles chat completions and bounded tool-calling loops against Ollama."""
+    """Runs bounded tool-calling chats against Ollama. Implements providers.base.LLMProvider."""
 
     def __init__(self, config: OllamaConfig | None = None) -> None:
         self.config = config or OllamaConfig()
         self._client = Client(
             host=self.config.normalized_base_url(),
             timeout=self.config.timeout_seconds,
+        )
+
+    def describe(self) -> str:
+        return (
+            f"Ollama {self.config.model} at {self.config.normalized_base_url()}, "
+            f"timeout {self.config.timeout_seconds:.0f}s, max {self.config.max_tool_rounds} tool rounds"
         )
 
     def chat(

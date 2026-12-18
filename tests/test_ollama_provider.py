@@ -4,6 +4,7 @@ import httpx
 import ollama
 import pytest
 
+from providers.base import LLMProvider, LLMProviderError
 from providers.ollama_provider import OllamaConfig, OllamaProvider, OllamaProviderError
 
 
@@ -247,3 +248,28 @@ def test_parse_tool_call_reports_malformed_json():
     assert name == "lookup"
     assert args == {}
     assert "Malformed JSON arguments for tool 'lookup'" in error
+
+
+# Provider-neutral contract (providers/base.py)
+
+def test_ollama_provider_satisfies_llm_provider_protocol():
+    provider = OllamaProvider(OllamaConfig(model="test-model"))
+
+    assert isinstance(provider, LLMProvider)
+
+
+def test_ollama_errors_are_shared_llm_provider_errors():
+    provider = make_provider(lambda request: httpx.Response(500, json={"error": "boom"}))
+
+    with pytest.raises(LLMProviderError):
+        provider.run_tool_loop("system", "user", TOOLS, lambda name, args: None)
+
+
+def test_describe_names_model_url_timeout_and_rounds():
+    provider = OllamaProvider(
+        OllamaConfig(model="qwen3:4b", base_url="http://ollama.local:11434/", timeout_seconds=20)
+    )
+
+    assert provider.describe() == (
+        "Ollama qwen3:4b at http://ollama.local:11434, timeout 20s, max 3 tool rounds"
+    )

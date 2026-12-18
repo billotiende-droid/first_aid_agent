@@ -85,3 +85,12 @@ def test_build_triage_user_prompt_uses_fallback_scenarios_when_empty():
         "Available protocol scenarios: minor_burn, minor_cut_bleeding, general_assessment"
         in prompt.splitlines()
     )
+
+
+def test_system_prompt_lets_the_model_only_escalate_and_never_reclassify():
+    from app.agent.prompts import SYSTEM_PROMPT
+
+    assert "Always call `evaluate_red_flags` first" in SYSTEM_PROMPT
+    assert "Never remove a reported symptom or make a vital less serious" in SYSTEM_PROMPT
+    assert "Never change, soften or re-classify it" in SYSTEM_PROMPT
+    assert "do not recommend medications or doses" in SYSTEM_PROMPT
