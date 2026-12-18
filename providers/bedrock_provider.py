@@ -114,3 +114,34 @@ def to_bedrock_tool_config(tools: list[dict[str, Any]]) -> dict[str, Any]:
         specs.append({"toolSpec": spec})
     return {"tools": specs}
 
+
+class BedrockProvider:
+    """Runs bounded tool-calling conversations on Amazon Bedrock. Implements providers.base.LLMProvider."""
+
+    def __init__(self, config: BedrockConfig | None = None, client: Any | None = None) -> None:
+        self.config = config or BedrockConfig()
+        if not self.config.model_id:
+            raise BedrockProviderError("BEDROCK_MODEL_ID is not set.")
+        if not self.config.region:
+            raise BedrockProviderError("AWS region is not set (AWS_REGION or AWS_DEFAULT_REGION).")
+        self._client = client if client is not None else self._create_client()
+
+    def _create_client(self) -> Any:
+        try:
+            return boto3.client(
+                "bedrock-runtime",
+                region_name=self.config.region,
+                config=Config(
+                    connect_timeout=self.config.timeout_seconds,
+                    read_timeout=self.config.timeout_seconds,
+                    retries={"max_attempts": self.config.max_retries, "mode": "standard"},
+                ),
+            )
+        except BotoCoreError as exc:
+            raise BedrockProviderError(f"Could not create Bedrock client: {type(exc).__name__}") from exc
+
+    def describe(self) -> str:
+        return (
+            f"Amazon Bedrock {self.config.model_id} in {self.config.region}, "
+            f"timeout {self.config.timeout_seconds:.0f}s, max {self.config.max_tool_rounds} tool rounds"
+        )
