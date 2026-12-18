@@ -84,23 +84,6 @@ class OllamaProvider:
         # exclude_none keeps the assistant message clean when it is sent back next round.
         return response.model_dump(exclude_none=True)
 
-    def generate(self, system_prompt: str, user_prompt: str) -> str | None:
-        """Send one system + user message without tools and return the stripped reply text.
-
-        Returns None when the model replies with no text.
-        """
-        response_data = self.chat(
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ]
-        )
-        message = response_data.get("message")
-        if not isinstance(message, dict):
-            raise OllamaProviderError("Missing or invalid 'message' object in Ollama response.")
-        content = (message.get("content") or "").strip()
-        return content or None
-
     def run_tool_loop(
         self,
         system_prompt: str,
