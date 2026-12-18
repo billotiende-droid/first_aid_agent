@@ -145,3 +145,50 @@ class BedrockProvider:
             f"Amazon Bedrock {self.config.model_id} in {self.config.region}, "
             f"timeout {self.config.timeout_seconds:.0f}s, max {self.config.max_tool_rounds} tool rounds"
         )
+
+    def run_tool_loop(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        tools: list[dict[str, Any]],
+        tool_executor: ToolExecutor,
+    ) -> str | None:
+        """Let the model call tools for up to max_tool_rounds rounds, then return its final text.
+
+        Returns None only when the model ends normally with no text. Every failure,
+        including cut-off, blocked or malformed replies, raises BedrockProviderError.
+        """
+        tool_config = to_bedrock_tool_config(tools) if tools else None
+        messages: list[dict[str, Any]] = [{"role": "user", "content": [{"text": user_prompt}]}]
+
+        for round_idx in range(self.config.max_tool_rounds):
+            response = self._converse(system_prompt, messages, tool_config)
+            message, stop_reason = self._assistant_message(response)
+            messages.append(message)
+
+            if stop_reason != "tool_use":
+                return self._final_text(message, stop_reason)
+
+            tool_uses = [block["toolUse"] for block in message["content"] if "toolUse" in block]
+            if not tool_uses:
+                raise BedrockProviderError("stopReason was tool_use but the reply had no toolUse blocks.")
+            messages.append(
+                {
+                    "role": "user",
+                    "content": [self._run_tool(use, tool_executor, round_idx) for use in tool_uses],
+                }
+            )
+
+        # Rounds used up. Bedrock rejects a conversation containing toolUse/toolResult blocks
+        # without toolConfig, so keep the tools and ask for a final answer instead.
+        logger.warning(
+            "Bedrock reached max_tool_rounds (%s); requesting final answer.", self.config.max_tool_rounds
+        )
+        messages[-1]["content"].append(
+            {"text": "Tool limit reached. Answer now using the tool results above, without calling more tools."}
+        )
+        response = self._converse(system_prompt, messages, tool_config)
+        message, stop_reason = self._assistant_message(response)
+        if stop_reason == "tool_use":
+            raise BedrockProviderError("Model requested more tools after the round limit.")
+        return self._final_text(message, stop_reason)
