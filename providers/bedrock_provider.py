@@ -192,3 +192,44 @@ class BedrockProvider:
         if stop_reason == "tool_use":
             raise BedrockProviderError("Model requested more tools after the round limit.")
         return self._final_text(message, stop_reason)
+
+    def _converse(
+        self,
+        system_prompt: str,
+        messages: list[dict[str, Any]],
+        tool_config: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        request: dict[str, Any] = {
+            "modelId": self.config.model_id,
+            "messages": messages,
+            "inferenceConfig": {
+                "maxTokens": self.config.max_tokens,
+                "temperature": self.config.temperature,
+            },
+        }
+        if system_prompt:
+            request["system"] = [{"text": system_prompt}]
+        if tool_config:
+            request["toolConfig"] = tool_config
+
+        try:
+            response = self._client.converse(**request)
+        except ClientError as exc:
+            error = exc.response.get("Error", {}) if isinstance(exc.response, dict) else {}
+            code = error.get("Code") or "UnknownError"
+            hint = _ERROR_HINTS.get(code, "Bedrock request failed")
+            raise BedrockProviderError(f"Bedrock {code}: {hint}.", aws_error_code=code) from exc
+        except BotoCoreError as exc:
+            # e.g. NoCredentialsError, ReadTimeoutError, EndpointConnectionError, ParamValidationError
+            raise BedrockProviderError(f"Bedrock request failed: {type(exc).__name__}.") from exc
+
+        if not isinstance(response, dict):
+            raise BedrockProviderError("Bedrock returned a non-object response.")
+        usage = response.get("usage") or {}
+        metrics = response.get("metrics") or {}
+        logger.info(
+            "Bedrock converse: stopReason=%s inputTokens=%s outputTokens=%s latencyMs=%s",
+            response.get("stopReason"), usage.get("inputTokens"), usage.get("outputTokens"),
+            metrics.get("latencyMs"),
+        )
+        return response
