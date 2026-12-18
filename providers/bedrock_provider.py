@@ -233,3 +233,24 @@ class BedrockProvider:
             metrics.get("latencyMs"),
         )
         return response
+
+    @staticmethod
+    def _assistant_message(response: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        output = response.get("output")
+        message = output.get("message") if isinstance(output, dict) else None
+        if (
+            not isinstance(message, dict)
+            or message.get("role") != "assistant"
+            or not isinstance(message.get("content"), list)
+        ):
+            raise BedrockProviderError("Unexpected Converse response: missing assistant output.message.")
+
+        for block in message["content"]:
+            if not isinstance(block, dict) or not (set(block) & _KNOWN_BLOCK_TYPES):
+                kinds = sorted(block) if isinstance(block, dict) else [type(block).__name__]
+                logger.warning("Ignoring unexpected Bedrock content block: %s", kinds)
+
+        stop_reason = response.get("stopReason")
+        if not isinstance(stop_reason, str):
+            raise BedrockProviderError("Unexpected Converse response: missing stopReason.")
+        return message, stop_reason
