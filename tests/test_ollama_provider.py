@@ -247,3 +247,50 @@ def test_parse_tool_call_reports_malformed_json():
     assert name == "lookup"
     assert args == {}
     assert "Malformed JSON arguments for tool 'lookup'" in error
+
+
+# generate()
+
+def test_generate_sends_system_and_user_messages_without_tools():
+    handler, requests = scripted_server([text_reply("Call 999 now.")])
+    provider = make_provider(handler)
+
+    provider.generate("system rules", "the decided result")
+
+    body = requests[0]
+    assert body["messages"] == [
+        {"role": "system", "content": "system rules"},
+        {"role": "user", "content": "the decided result"},
+    ]
+    assert not body.get("tools")
+    assert body["think"] is False
+
+
+def test_generate_returns_stripped_text():
+    handler, _ = scripted_server([text_reply("  Apply pressure.  ")])
+    provider = make_provider(handler)
+
+    assert provider.generate("system", "user") == "Apply pressure."
+
+
+def test_generate_returns_none_for_empty_text():
+    handler, _ = scripted_server([text_reply("   ")])
+    provider = make_provider(handler)
+
+    assert provider.generate("system", "user") is None
+
+
+def test_generate_makes_exactly_one_request():
+    handler, requests = scripted_server([text_reply("ok")])
+    provider = make_provider(handler)
+
+    provider.generate("system", "user")
+
+    assert len(requests) == 1
+
+
+def test_generate_raises_provider_error_on_server_failure():
+    provider = make_provider(lambda request: httpx.Response(500, json={"error": "boom"}))
+
+    with pytest.raises(OllamaProviderError, match="500"):
+        provider.generate("system", "user")
