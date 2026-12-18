@@ -63,3 +63,37 @@ _ERROR_HINTS = {
     "InternalServerException": "Bedrock internal error",
     "ModelErrorException": "the model returned an error",
 }
+
+
+class BedrockProviderError(LLMProviderError):
+    """Raised when Bedrock fails, is misconfigured, or returns an unusable response."""
+
+    def __init__(self, message: str, aws_error_code: str | None = None) -> None:
+        super().__init__(message)
+        self.aws_error_code = aws_error_code
+
+
+def _env_float(name: str, default: float) -> float:
+    return float(os.getenv(name, str(default)))
+
+
+def _env_int(name: str, default: int) -> int:
+    return int(os.getenv(name, str(default)))
+
+
+def _env_region() -> str:
+    return (os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or "").strip()
+
+
+@dataclass(frozen=True)
+class BedrockConfig:
+    """Immutable runtime configuration for the Bedrock Converse API."""
+
+    model_id: str = field(default_factory=lambda: os.getenv("BEDROCK_MODEL_ID", "").strip())
+    region: str = field(default_factory=_env_region)
+    temperature: float = field(default_factory=lambda: _env_float("BEDROCK_TEMPERATURE", 0.3))
+    max_tokens: int = field(default_factory=lambda: _env_int("BEDROCK_MAX_TOKENS", 512))
+    timeout_seconds: float = field(default_factory=lambda: _env_float("BEDROCK_TIMEOUT_SECONDS", 60.0))
+    max_tool_rounds: int = field(default_factory=lambda: _env_int("BEDROCK_MAX_TOOL_ROUNDS", 3))
+    max_retries: int = field(default_factory=lambda: _env_int("BEDROCK_MAX_RETRIES", 2))
+
