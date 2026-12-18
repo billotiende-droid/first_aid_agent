@@ -2,22 +2,21 @@ import time
 
 import ollama
 
-from app.agent.orchestrator import TriageOrchestrator
-from app.agent.prompts import SYSTEM_PROMPT, build_explanation_prompt
+from app.agent.prompts import SYSTEM_PROMPT, build_triage_user_prompt
 from app.schemas.requests import TriageRequest
+from app.schemas.tool_schemas import TOOLS
 
-# The same messages the orchestrator sends: system prompt + the rule-decided result (no tools).
-request = TriageRequest(symptoms=["chest pain"])
-result = TriageOrchestrator(use_llm=False).run(request)
+# The same first message the orchestrator sends: system prompt + request + tools.
 messages = [
     {"role": "system", "content": SYSTEM_PROMPT},
-    {"role": "user", "content": build_explanation_prompt(request, result)},
+    {"role": "user", "content": build_triage_user_prompt(TriageRequest(symptoms=["chest pain"]))},
 ]
 
 start = time.perf_counter()
 r = ollama.Client(timeout=300).chat(
     model="qwen3:4b",
     messages=messages,
+    tools=TOOLS,
     think=False,
     options={"num_predict": 1, "temperature": 0.3},  # generate 1 token: we only want the reading cost
 )

@@ -36,7 +36,7 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-# Plain def (not async): the Ollama call blocks, so FastAPI runs this in its thread pool.
+# Plain def (not async): the LLM call blocks, so FastAPI runs this in its thread pool.
 @app.post("/triage", response_model=TriageResponse)
 def triage(request: TriageRequest) -> TriageResponse:
     return orchestrator.run(request)
@@ -154,7 +154,7 @@ def run_cli(argv: list[str] | None = None, input_fn: Callable[[str], str] = inpu
     parser.add_argument(
         "--no-llm",
         action="store_true",
-        help="skip Ollama and use the rule-based explanation only (fast)",
+        help="skip the LLM and run every tool deterministically (fast)",
     )
     parser.add_argument(
         "--json",
@@ -163,15 +163,14 @@ def run_cli(argv: list[str] | None = None, input_fn: Callable[[str], str] = inpu
     )
     args = parser.parse_args(argv)
 
-    # Show provider warnings (e.g. Ollama timeouts) in the terminal.
+    # Show provider warnings (e.g. timeouts) and model escalations in the terminal.
     logging.basicConfig(level=logging.WARNING, format="[%(levelname)s] %(name)s: %(message)s")
 
     cli_orchestrator = TriageOrchestrator(use_llm=not args.no_llm)
     if args.no_llm:
         mode = "rules only (no LLM)"
     else:
-        config = cli_orchestrator.provider.config
-        mode = f"LLM {config.model} at {config.base_url}, timeout {config.timeout_seconds:.0f}s"
+        mode = f"LLM tool calling via {cli_orchestrator.provider.describe()}"
 
     print("First Aid Agent CLI")
     print(f"Mode: {mode}")

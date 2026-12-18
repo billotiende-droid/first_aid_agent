@@ -1,26 +1,46 @@
 import pytest
 
 from app.agent import orchestrator as orchestrator_module
-from app.agent.orchestrator import TriageOrchestrator, _normalize_urgency
-from app.agent.prompts import SYSTEM_PROMPT, build_explanation_prompt
+from app.agent.orchestrator import GuardedToolExecutor, TriageOrchestrator, _normalize_urgency
+from app.agent.prompts import SYSTEM_PROMPT, build_triage_user_prompt
 from app.agent.tool_registry import execute_tool
 from app.schemas.requests import TriageRequest
+from app.schemas.tool_schemas import TOOLS
 from providers.ollama_provider import OllamaProviderError
 
 
 class FakeProvider:
-    """Stands in for OllamaProvider: returns `result` or raises `error`, and records each call's arguments."""
+    """Stands in for an LLM provider.
 
-    def __init__(self, result=None, error=None):
+    Makes the scripted `tool_calls` through the orchestrator's executor (as a model would),
+    then raises `error` or returns `result`. Records each call's arguments.
+    """
+
+    def __init__(self, result=None, error=None, tool_calls=()):
         self.result = result
         self.error = error
+        self.tool_calls = list(tool_calls)
         self.calls = []
 
-    def generate(self, **kwargs):
+    def run_tool_loop(self, **kwargs):
         self.calls.append(kwargs)
+        for name, args in self.tool_calls:
+            kwargs["tool_executor"](name, args)
         if self.error:
             raise self.error
         return self.result
+
+    def describe(self):
+        return "fake provider"
+
+
+def red_flags_call(symptoms=(), responsive=True, breathing_normal=True, heavy_bleeding=False):
+    return ("evaluate_red_flags", {
+        "symptoms": list(symptoms),
+        "responsive": responsive,
+        "breathing_normal": breathing_normal,
+        "heavy_bleeding": heavy_bleeding,
+    })
 
 
 def run_triage(use_llm=False, provider=None, **request_fields):
@@ -133,7 +153,7 @@ def test_tools_returning_non_dicts_do_not_crash(monkeypatch):
     assert response.red_flags_detected == []
 
 
-# LLM explanation
+# LLM tool calling
 
 def test_llm_is_not_called_when_disabled():
     # Arrange
@@ -147,82 +167,194 @@ def test_llm_is_not_called_when_disabled():
     assert response.explanation.startswith("Classified as GREEN FIRST AID")
 
 
-def test_llm_gets_only_the_prompts_built_from_the_decided_result():
+def test_llm_gets_tool_prompts_tools_and_a_guarded_executor():
     # Arrange
     provider = FakeProvider(result="ok")
     request = TriageRequest(symptoms=["high fever"], scenario_key="minor_burn", country_code="UG")
-    rules_only = TriageOrchestrator(use_llm=False, provider=FakeProvider()).run(request)
 
     # Act
     TriageOrchestrator(use_llm=True, provider=provider).run(request)
 
-    # Assert: no tools or executor are passed, so the model cannot call any tool
-    assert provider.calls == [
-        {
-            "system_prompt": SYSTEM_PROMPT,
-            "user_prompt": build_explanation_prompt(request, rules_only),
-        }
-    ]
+    # Assert
+    call = provider.calls[0]
+    assert call["system_prompt"] == SYSTEM_PROMPT
+    assert call["user_prompt"] == build_triage_user_prompt(request)
+    assert call["tools"] is TOOLS
+    assert isinstance(call["tool_executor"], GuardedToolExecutor)
 
 
-def test_each_tool_runs_exactly_once_with_llm_enabled(monkeypatch):
+def test_model_tool_calls_build_the_response_and_its_text_is_used(monkeypatch):
     # Arrange
     calls = []
-
-    def counting_execute_tool(name, args=None):
-        calls.append(name)
-        return execute_tool(name, args)
-
-    monkeypatch.setattr(orchestrator_module, "execute_tool", counting_execute_tool)
+    monkeypatch.setattr(orchestrator_module, "execute_tool",
+                        lambda name, args=None: calls.append(name) or execute_tool(name, args))
+    provider = FakeProvider(
+        result="Call 999 now. Chest pain is a red flag.",
+        tool_calls=[red_flags_call(["chest pain"]), ("lookup_emergency_contacts", {"country_code": "KE"})],
+    )
 
     # Act
-    run_triage(use_llm=True, provider=FakeProvider(result="ok"),
-               symptoms=["chest pain"], scenario_key="minor_burn")
+    response = run_triage(use_llm=True, provider=provider, symptoms=["chest pain"])
 
     # Assert
-    assert sorted(calls) == ["evaluate_red_flags", "get_first_aid_steps", "lookup_emergency_contacts"]
+    assert response.urgency == "RED EMERGENCY"
+    assert response.emergency_numbers == ["999", "112"]
+    assert response.explanation == "Call 999 now. Chest pain is a red flag."
+    assert calls == ["evaluate_red_flags", "lookup_emergency_contacts"]  # nothing run twice
 
 
-def test_llm_text_replaces_only_the_explanation():
+def test_model_text_never_changes_the_urgency():
+    # Arrange: the model's text says the case is minor
+    provider = FakeProvider(
+        result="This looks minor.",
+        tool_calls=[red_flags_call(["chest pain"]), ("lookup_emergency_contacts", {})],
+    )
+
+    # Act
+    response = run_triage(use_llm=True, provider=provider, symptoms=["chest pain"])
+
+    # Assert
+    assert response.urgency == "RED EMERGENCY"
+    assert response.call_emergency_now is True
+
+
+# Guard: the model may escalate with red flags, never downgrade
+
+def test_model_cannot_drop_symptoms_or_soften_vitals():
+    # Arrange: the model drops "chest pain" and claims breathing is normal
+    provider = FakeProvider(result="ok", tool_calls=[red_flags_call([], breathing_normal=True)])
+
+    # Act
+    response = run_triage(use_llm=True, provider=provider,
+                          symptoms=["chest pain"], breathing_normal=False)
+
+    # Assert
+    assert response.urgency == "RED EMERGENCY"
+    assert response.red_flags_detected == ["abnormal breathing", "chest pain"]
+
+
+def test_model_cannot_change_country_or_requested_scenario():
     # Arrange
-    rules_only = run_triage(use_llm=False, symptoms=["chest pain"], scenario_key="minor_burn")
+    provider = FakeProvider(result="ok", tool_calls=[
+        red_flags_call(["chest pain"]),
+        ("lookup_emergency_contacts", {"country_code": "US"}),
+        ("get_first_aid_steps", {"scenario_key": "general_assessment"}),
+    ])
 
     # Act
-    response = run_triage(use_llm=True, provider=FakeProvider(result="Call 999 now."),
-                          symptoms=["chest pain"], scenario_key="minor_burn")
+    response = run_triage(use_llm=True, provider=provider, symptoms=["chest pain"],
+                          country_code="KE", scenario_key="minor_burn")
 
     # Assert
-    assert response.explanation == "Call 999 now."
-    assert response.model_dump(exclude={"explanation"}) == rules_only.model_dump(exclude={"explanation"})
+    assert response.emergency_numbers == ["999", "112"]
+    assert response.scenario_key == "minor_burn"
+    assert response.protocol_title.startswith("Minor Thermal Burn")
 
 
-@pytest.mark.parametrize(
-    "provider, expected_start",
-    [
-        (FakeProvider(result="Rest and drink water."), "Rest and drink water."),
-        (FakeProvider(result=None), "Classified as"),
-        (FakeProvider(result=""), "Classified as"),
-        (FakeProvider(error=OllamaProviderError("down")), "Classified as"),
-    ],
-    ids=["model-text", "model-none", "model-empty", "provider-error"],
-)
-def test_llm_explanation_or_fallback(provider, expected_start):
+def test_model_can_escalate_with_red_flags_from_context_notes(caplog):
+    # Arrange: structured fields look fine, but the notes describe an emergency
+    provider = FakeProvider(result="Call 999 now.", tool_calls=[
+        red_flags_call(["unconscious"], responsive=False),
+        ("lookup_emergency_contacts", {}),
+    ])
+
+    # Act
+    with caplog.at_level("WARNING", logger="app.agent.orchestrator"):
+        response = run_triage(use_llm=True, provider=provider,
+                              context_notes="Found him collapsed and he won't wake up.")
+
+    # Assert
+    assert response.urgency == "RED EMERGENCY"
+    assert response.red_flags_detected == ["unresponsive", "unconscious"]
+    assert response.emergency_numbers == ["999", "112"]
+    assert "Model escalated triage input" in caplog.text
+
+
+def test_model_cannot_add_symptoms_that_are_not_red_flags():
+    # Arrange: "high fever" is a YELLOW keyword, not a red flag
+    provider = FakeProvider(result="ok", tool_calls=[red_flags_call(["mild headache", "high fever"])])
+
     # Act
     response = run_triage(use_llm=True, provider=provider, symptoms=["mild headache"])
 
     # Assert
-    assert response.explanation.startswith(expected_start)
+    assert response.urgency == "GREEN FIRST AID"
+    assert response.urgent_flags_detected == []
 
+
+def test_escalations_stick_when_the_model_calls_again_without_them():
+    # Arrange
+    provider = FakeProvider(result="ok", tool_calls=[
+        red_flags_call(["unconscious"]),
+        red_flags_call([]),
+        ("lookup_emergency_contacts", {}),
+    ])
+
+    # Act
+    response = run_triage(use_llm=True, provider=provider)
+
+    # Assert
+    assert response.urgency == "RED EMERGENCY"
+    assert response.red_flags_detected == ["unconscious"]
+
+
+# Gap filling: tools the model skipped are run by the orchestrator
+
+def test_skipped_red_flag_check_is_run_and_model_text_discarded(caplog):
+    # Arrange: the model calls no tools and just answers
+    provider = FakeProvider(result="All fine.")
+
+    # Act
+    with caplog.at_level("WARNING", logger="app.agent.orchestrator"):
+        response = run_triage(use_llm=True, provider=provider, symptoms=["chest pain"])
+
+    # Assert
+    assert response.urgency == "RED EMERGENCY"
+    assert response.emergency_numbers == ["999", "112"]
+    assert response.explanation.startswith("Classified as RED EMERGENCY")
+    assert "Model skipped evaluate_red_flags" in caplog.text
+
+
+def test_red_case_without_contacts_call_still_gets_numbers():
+    # Arrange
+    provider = FakeProvider(result="Call for help.", tool_calls=[red_flags_call(["chest pain"])])
+
+    # Act
+    response = run_triage(use_llm=True, provider=provider, symptoms=["chest pain"])
+
+    # Assert
+    assert response.emergency_numbers == ["999", "112"]
+    assert response.explanation.startswith("Classified as RED EMERGENCY")
+
+
+def test_model_may_pick_a_scenario_when_none_was_requested():
+    # Arrange
+    provider = FakeProvider(result="Cool the burn.", tool_calls=[
+        red_flags_call(["burn"]),
+        ("get_first_aid_steps", {"scenario_key": "minor_burn"}),
+    ])
+
+    # Act
+    response = run_triage(use_llm=True, provider=provider, symptoms=["burn"])
+
+    # Assert
+    assert response.scenario_key == "minor_burn"
+    assert response.protocol_title.startswith("Minor Thermal Burn")
+    assert response.explanation == "Cool the burn."
+
+
+# Fallback to deterministic triage
 
 @pytest.mark.parametrize(
     "provider, expected_log",
     [
         (FakeProvider(error=OllamaProviderError("timed out")), "timed out"),
         (FakeProvider(result=None), "no explanation"),
+        (FakeProvider(result=""), "no explanation"),
     ],
-    ids=["provider-error", "model-none"],
+    ids=["provider-error", "model-none", "model-empty"],
 )
-def test_llm_fallback_is_deterministic_and_logged(provider, expected_log, caplog):
+def test_llm_failure_gives_the_rules_only_response_and_is_logged(provider, expected_log, caplog):
     # Arrange
     rules_only = run_triage(use_llm=False, symptoms=["chest pain"])
 
@@ -235,6 +367,20 @@ def test_llm_fallback_is_deterministic_and_logged(provider, expected_log, caplog
     assert expected_log in caplog.text
 
 
+def test_escalation_survives_a_provider_error_mid_conversation():
+    # Arrange: the model escalates, then the backend times out
+    provider = FakeProvider(error=OllamaProviderError("timed out"),
+                            tool_calls=[red_flags_call(["seizure"])])
+
+    # Act
+    response = run_triage(use_llm=True, provider=provider)
+
+    # Assert
+    assert response.urgency == "RED EMERGENCY"
+    assert response.red_flags_detected == ["seizure"]
+    assert response.explanation.startswith("Classified as RED EMERGENCY")
+
+
 def test_unexpected_llm_error_is_not_swallowed():
     # Arrange
     provider = FakeProvider(error=RuntimeError("bug"))
@@ -242,4 +388,3 @@ def test_unexpected_llm_error_is_not_swallowed():
     # Act / Assert
     with pytest.raises(RuntimeError, match="bug"):
         run_triage(use_llm=True, provider=provider, symptoms=["mild headache"])
-    
