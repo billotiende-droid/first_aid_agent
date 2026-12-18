@@ -93,7 +93,24 @@ class BedrockConfig:
     region: str = field(default_factory=_env_region)
     temperature: float = field(default_factory=lambda: _env_float("BEDROCK_TEMPERATURE", 0.3))
     max_tokens: int = field(default_factory=lambda: _env_int("BEDROCK_MAX_TOKENS", 512))
-    timeout_seconds: float = field(default_factory=lambda: _env_float("BEDROCK_TIMEOUT_SECONDS", 60.0))
+    timeout_seconds: float = field(default_factory=lambda: _env_float("BEDROCK_TIMEOUT_SECONDS", 30.0))
     max_tool_rounds: int = field(default_factory=lambda: _env_int("BEDROCK_MAX_TOOL_ROUNDS", 3))
     max_retries: int = field(default_factory=lambda: _env_int("BEDROCK_MAX_RETRIES", 2))
+
+
+def to_bedrock_tool_config(tools: list[dict[str, Any]]) -> dict[str, Any]:
+    """Convert neutral tool definitions ({"type": "function", "function": {...}}) to toolConfig."""
+    specs = []
+    for tool in tools:
+        fn = tool.get("function") if isinstance(tool, dict) else None
+        if not isinstance(fn, dict) or not isinstance(fn.get("name"), str) or not fn["name"].strip():
+            raise BedrockProviderError(f"Tool definition has no function name: {tool!r}")
+        spec: dict[str, Any] = {
+            "name": fn["name"].strip(),
+            "inputSchema": {"json": fn.get("parameters") or {"type": "object", "properties": {}}},
+        }
+        if fn.get("description"):
+            spec["description"] = fn["description"]
+        specs.append({"toolSpec": spec})
+    return {"tools": specs}
 
