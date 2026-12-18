@@ -1,3 +1,4 @@
+import inspect
 import json
 
 import httpx
@@ -256,6 +257,40 @@ def test_ollama_provider_satisfies_llm_provider_protocol():
     provider = OllamaProvider(OllamaConfig(model="test-model"))
 
     assert isinstance(provider, LLMProvider)
+
+
+# Every provider class must match the Protocol's method signatures exactly. A runtime
+# isinstance() check only proves the method names exist, not that they can be called the
+# same way. Add new providers (e.g. Bedrock) to this list.
+PROVIDER_CLASSES = [OllamaProvider]
+
+PROTOCOL_METHODS = ["run_tool_loop", "describe"]
+
+
+def _signature(func):
+    """Parameter names, kinds, defaults and annotations, plus the return annotation."""
+    sig = inspect.signature(func)
+    params = [(p.name, p.kind, p.default, p.annotation) for p in sig.parameters.values()]
+    return params, sig.return_annotation
+
+
+@pytest.mark.parametrize("provider_cls", PROVIDER_CLASSES, ids=lambda cls: cls.__name__)
+@pytest.mark.parametrize("method_name", PROTOCOL_METHODS)
+def test_provider_method_signature_matches_protocol(provider_cls, method_name):
+    expected = _signature(getattr(LLMProvider, method_name))
+    actual_member = getattr(provider_cls, method_name, None)
+
+    assert callable(actual_member), f"{provider_cls.__name__}.{method_name} is not a method"
+    assert _signature(actual_member) == expected
+
+
+def test_protocol_method_list_is_complete():
+    members = sorted(
+        name for name, value in vars(LLMProvider).items()
+        if callable(value) and not name.startswith("_")
+    )
+
+    assert members == sorted(PROTOCOL_METHODS)
 
 
 def test_ollama_errors_are_shared_llm_provider_errors():
