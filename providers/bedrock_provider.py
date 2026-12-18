@@ -254,3 +254,15 @@ class BedrockProvider:
         if not isinstance(stop_reason, str):
             raise BedrockProviderError("Unexpected Converse response: missing stopReason.")
         return message, stop_reason
+
+    @staticmethod
+    def _final_text(message: dict[str, Any], stop_reason: str) -> str | None:
+        if stop_reason in _FAILURE_STOP_REASONS:
+            raise BedrockProviderError(f"Bedrock stopped with {stop_reason}: {_FAILURE_STOP_REASONS[stop_reason]}.")
+        if stop_reason not in _TEXT_STOP_REASONS:
+            raise BedrockProviderError(f"Unexpected Bedrock stopReason: {stop_reason!r}.")
+        text = "\n".join(
+            block["text"] for block in message["content"]
+            if isinstance(block, dict) and isinstance(block.get("text"), str)
+        ).strip()
+        return text or None
