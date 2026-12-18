@@ -11,11 +11,10 @@ from providers.ollama_provider import (
     OllamaProvider,
     OllamaProviderError,
 )
-from app.agent.prompts import DEFAULT_DISCLAIMER, SYSTEM_PROMPT, build_triage_user_prompt
+from app.agent.prompts import DEFAULT_DISCLAIMER, SYSTEM_PROMPT, build_explanation_prompt
 from app.agent.tool_registry import execute_tool
 from app.schemas.requests import TriageRequest
 from app.schemas.responses import TriageResponse, Urgency_level
-from app.schemas.tool_schemas import TOOLS
 
 logger = logging.getLogger(__name__)
 
@@ -42,21 +41,18 @@ class TriageOrchestrator:
         model: str = DEFAULT_OLLAMA_MODEL,
         base_url: str = DEFAULT_OLLAMA_BASE_URL,
         use_llm: bool = True,
-        max_tool_rounds: int = 3,
         temperature: float = DEFAULT_OLLAMA_TEMPERATURE,
         provider: OllamaProvider | None = None,
     ) -> None:
         self.model = model
         self.base_url = base_url.rstrip("/")
         self.use_llm = use_llm
-        self.max_tool_rounds = max_tool_rounds
         self.temperature = temperature
         self.provider = provider or OllamaProvider(
             OllamaConfig(
                 model=self.model,
                 base_url=self.base_url,
                 temperature=self.temperature,
-                max_tool_rounds=self.max_tool_rounds,
             )
         )
 
@@ -146,16 +142,7 @@ class TriageOrchestrator:
             urgent_flags=urgent_flags,
         )
 
-        # Step 4: Optional Ollama tool-calling and narrative refinement
-        if self.use_llm:
-            llm_explanation = self._run_ollama_loop(
-                triage_request=triage_request,
-                fallback_explanation=explanation,
-            )
-            if llm_explanation:
-                explanation = llm_explanation
-
-        return TriageResponse(
+        response = TriageResponse(
             urgency=urgency,
             call_emergency_now=call_emergency_now,
             scenario_key=scenario_key,
@@ -170,6 +157,15 @@ class TriageOrchestrator:
             explanation=explanation,
             disclaimer=DEFAULT_DISCLAIMER,
         )
+
+        # Step 4: Optional LLM explanation. Every tool has already run exactly once above;
+        # the model only rewords this result and cannot change any other field.
+        if self.use_llm:
+            llm_explanation = self._generate_llm_explanation(triage_request, response)
+            if llm_explanation:
+                response = response.model_copy(update={"explanation": llm_explanation})
+
+        return response
 
     def _build_fallback_explanation(
         self,
@@ -201,23 +197,22 @@ class TriageOrchestrator:
 
         return "Classified as GREEN FIRST AID with no immediate red-flag indicators."
 
-    def _run_ollama_loop(
+    def _generate_llm_explanation(
         self,
         triage_request: TriageRequest,
-        fallback_explanation: str,
+        draft_response: TriageResponse,
     ) -> str | None:
+        """Ask the model to explain the decided result. Returns None to keep the template text."""
         try:
-            refined = self.provider.run_tool_loop(
+            explanation = self.provider.generate(
                 system_prompt=SYSTEM_PROMPT,
-                user_prompt=build_triage_user_prompt(triage_request),
-                tools=TOOLS,
-                tool_executor=execute_tool,
+                user_prompt=build_explanation_prompt(triage_request, draft_response),
             )
         except OllamaProviderError as exc:
             logger.warning("LLM explanation failed, using template explanation: %s", exc)
-            return fallback_explanation
+            return None
 
-        if not refined:
+        if not explanation:
             logger.warning("LLM returned no explanation, using template explanation.")
-            return fallback_explanation
-        return refined
+            return None
+        return explanation

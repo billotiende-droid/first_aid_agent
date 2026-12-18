@@ -2,10 +2,9 @@ import pytest
 
 from app.agent import orchestrator as orchestrator_module
 from app.agent.orchestrator import TriageOrchestrator, _normalize_urgency
-from app.agent.prompts import SYSTEM_PROMPT, build_triage_user_prompt
+from app.agent.prompts import SYSTEM_PROMPT, build_explanation_prompt
 from app.agent.tool_registry import execute_tool
 from app.schemas.requests import TriageRequest
-from app.schemas.tool_schemas import TOOLS
 from providers.ollama_provider import OllamaProviderError
 
 
@@ -17,7 +16,7 @@ class FakeProvider:
         self.error = error
         self.calls = []
 
-    def run_tool_loop(self, **kwargs):
+    def generate(self, **kwargs):
         self.calls.append(kwargs)
         if self.error:
             raise self.error
@@ -148,23 +147,53 @@ def test_llm_is_not_called_when_disabled():
     assert response.explanation.startswith("Classified as GREEN FIRST AID")
 
 
-def test_llm_receives_exact_prompts_tools_and_executor():
+def test_llm_gets_only_the_prompts_built_from_the_decided_result():
     # Arrange
     provider = FakeProvider(result="ok")
     request = TriageRequest(symptoms=["high fever"], scenario_key="minor_burn", country_code="UG")
+    rules_only = TriageOrchestrator(use_llm=False, provider=FakeProvider()).run(request)
 
     # Act
     TriageOrchestrator(use_llm=True, provider=provider).run(request)
 
-    # Assert
+    # Assert: no tools or executor are passed, so the model cannot call any tool
     assert provider.calls == [
         {
             "system_prompt": SYSTEM_PROMPT,
-            "user_prompt": build_triage_user_prompt(request),
-            "tools": TOOLS,
-            "tool_executor": execute_tool,
+            "user_prompt": build_explanation_prompt(request, rules_only),
         }
     ]
+
+
+def test_each_tool_runs_exactly_once_with_llm_enabled(monkeypatch):
+    # Arrange
+    calls = []
+
+    def counting_execute_tool(name, args=None):
+        calls.append(name)
+        return execute_tool(name, args)
+
+    monkeypatch.setattr(orchestrator_module, "execute_tool", counting_execute_tool)
+
+    # Act
+    run_triage(use_llm=True, provider=FakeProvider(result="ok"),
+               symptoms=["chest pain"], scenario_key="minor_burn")
+
+    # Assert
+    assert sorted(calls) == ["evaluate_red_flags", "get_first_aid_steps", "lookup_emergency_contacts"]
+
+
+def test_llm_text_replaces_only_the_explanation():
+    # Arrange
+    rules_only = run_triage(use_llm=False, symptoms=["chest pain"], scenario_key="minor_burn")
+
+    # Act
+    response = run_triage(use_llm=True, provider=FakeProvider(result="Call 999 now."),
+                          symptoms=["chest pain"], scenario_key="minor_burn")
+
+    # Assert
+    assert response.explanation == "Call 999 now."
+    assert response.model_dump(exclude={"explanation"}) == rules_only.model_dump(exclude={"explanation"})
 
 
 @pytest.mark.parametrize(
