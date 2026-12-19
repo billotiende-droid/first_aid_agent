@@ -206,3 +206,34 @@ def test_credentials_never_appear_in_errors_or_logs(stubbed, caplog):
         assert secret not in str(raised.value) + caplog.text + provider.describe()
 
 
+# Configuration and isolation
+
+@pytest.mark.parametrize("missing, message", [("model_id", "BEDROCK_MODEL_ID"), ("region", "AWS region")])
+def test_missing_model_or_region_fails_at_startup(missing, message):
+    with pytest.raises(BedrockProviderError, match=message):
+        BedrockProvider(make_config(**{missing: ""}), client=ScriptedClient())
+
+
+def test_module_has_no_ollama_dependency():
+    assert "ollama" not in Path(bedrock_module.__file__).read_text().lower()
+
+
+# End to end with the real orchestrator, tools and guard (still offline)
+
+def test_orchestrator_runs_a_bedrock_tool_conversation(stubbed):
+    factory, stubber = stubbed
+    for content, stop in [
+        ([tool_use("t-1", "evaluate_red_flags", {"symptoms": ["unconscious"], "responsive": False,
+                                                 "breathing_normal": True, "heavy_bleeding": False})], "tool_use"),
+        ([tool_use("t-2", "lookup_emergency_contacts", {"country_code": "KE"})], "tool_use"),
+        ([{"text": "Call 999 now."}], "end_turn"),
+    ]:
+        stubber.add_response("converse", reply(content, stop), None)
+
+    response = TriageOrchestrator(provider=factory()).run(
+        TriageRequest(context_notes="He collapsed and won't wake up."))
+
+    assert response.urgency == "RED EMERGENCY"
+    assert response.red_flags_detected == ["unresponsive", "unconscious"]
+    assert response.emergency_numbers == ["999", "112"]
+    assert response.explanation == "Call 999 now."
