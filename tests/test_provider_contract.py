@@ -33,3 +33,23 @@ def test_provider_method_signature_matches_protocol(provider_cls, method_name):
     assert callable(actual_member), f"{provider_cls.__name__}.{method_name} is not a method"
     assert _signature(actual_member) == expected
 
+
+def test_protocol_method_list_is_complete():
+    members = sorted(
+        name for name, value in vars(LLMProvider).items()
+        if callable(value) and not name.startswith("_")
+    )
+
+    assert members == sorted(PROTOCOL_METHODS)
+
+
+@pytest.mark.parametrize(
+    "provider",
+    [
+        OllamaProvider(OllamaConfig(model="test-model")),
+        BedrockProvider(BedrockConfig(model_id="test.model", region="us-east-1"), client=object()),
+    ],
+    ids=["OllamaProvider", "BedrockProvider"],
+)
+def test_provider_instances_satisfy_the_protocol(provider):
+    assert isinstance(provider, LLMProvider)
