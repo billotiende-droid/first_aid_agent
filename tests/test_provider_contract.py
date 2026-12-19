@@ -16,3 +16,20 @@ PROVIDER_CLASSES = [OllamaProvider, BedrockProvider]
 
 PROTOCOL_METHODS = ["run_tool_loop", "describe"]
 
+
+def _signature(func):
+    """Parameter names, kinds, defaults and annotations, plus the return annotation."""
+    sig = inspect.signature(func)
+    params = [(p.name, p.kind, p.default, p.annotation) for p in sig.parameters.values()]
+    return params, sig.return_annotation
+
+
+@pytest.mark.parametrize("provider_cls", PROVIDER_CLASSES, ids=lambda cls: cls.__name__)
+@pytest.mark.parametrize("method_name", PROTOCOL_METHODS)
+def test_provider_method_signature_matches_protocol(provider_cls, method_name):
+    expected = _signature(getattr(LLMProvider, method_name))
+    actual_member = getattr(provider_cls, method_name, None)
+
+    assert callable(actual_member), f"{provider_cls.__name__}.{method_name} is not a method"
+    assert _signature(actual_member) == expected
+
