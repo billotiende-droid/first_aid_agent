@@ -149,3 +149,60 @@ def test_round_cap_keeps_tool_config_and_asks_for_a_final_answer(stubbed):
 
     assert run(factory(max_tool_rounds=1)) == "final"
 
+
+# Failures must raise, never return partial text or an empty success
+
+@pytest.mark.parametrize(
+    "response, message",
+    [
+        *[(reply([{"text": "partial"}], reason), reason) for reason in sorted(bedrock_module._FAILURE_STOP_REASONS)],
+        (reply([{"text": "x"}], "something_new"), "Unexpected Bedrock stopReason"),
+        ({"output": {}, "stopReason": "end_turn"}, "missing assistant output.message"),
+        (reply([{"text": "using tools"}], "tool_use"), "no toolUse blocks"),
+        (reply([{"toolUse": {"name": "lookup", "input": {}}}], "tool_use"), "no toolUseId"),
+    ],
+)
+def test_bad_stop_reasons_and_malformed_responses_raise(response, message):
+    with pytest.raises(BedrockProviderError, match=message):
+        run(BedrockProvider(make_config(), client=ScriptedClient(response)))
+
+
+def test_tool_request_after_round_cap_raises():
+    client = ScriptedClient(reply([tool_use("t-1", "lookup", {})], "tool_use"),
+                            reply([tool_use("t-2", "lookup", {})], "tool_use"))
+
+    with pytest.raises(BedrockProviderError, match="after the round limit"):
+        run(BedrockProvider(make_config(max_tool_rounds=1), client=client))
+
+
+@pytest.mark.parametrize(
+    "error, message, code",
+    [
+        (ClientError({"Error": {"Code": "AccessDeniedException"}}, "Converse"), "bedrock:InvokeModel",
+         "AccessDeniedException"),
+        (ClientError({"Error": {"Code": "ThrottlingException"}}, "Converse"), "quota exceeded",
+         "ThrottlingException"),
+        (NoCredentialsError(), "NoCredentialsError", None),
+        (ReadTimeoutError(endpoint_url="https://bedrock"), "ReadTimeoutError", None),
+    ],
+    ids=["access-denied", "throttled", "no-credentials", "timeout"],
+)
+def test_aws_errors_become_provider_errors(error, message, code):
+    with pytest.raises(BedrockProviderError, match=message) as raised:
+        run(BedrockProvider(make_config(), client=ScriptedClient(error)))
+
+    assert raised.value.aws_error_code == code
+
+
+def test_credentials_never_appear_in_errors_or_logs(stubbed, caplog):
+    factory, stubber = stubbed
+    stubber.add_client_error("converse", service_error_code="UnrecognizedClientException", http_status_code=403)
+    provider = factory()
+
+    with caplog.at_level(logging.DEBUG), pytest.raises(BedrockProviderError) as raised:
+        run(provider)
+
+    for secret in (FAKE_KEY_ID, FAKE_SECRET):
+        assert secret not in str(raised.value) + caplog.text + provider.describe()
+
+
