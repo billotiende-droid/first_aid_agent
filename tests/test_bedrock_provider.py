@@ -42,3 +42,74 @@ def stubbed():
         yield (lambda **config: BedrockProvider(make_config(**config), client=client)), stubber
         stubber.assert_no_pending_responses()
 
+
+class ScriptedClient:
+    """Fake client for responses the API model would reject, and for raised errors."""
+
+    def __init__(self, *outcomes):
+        self.outcomes = list(outcomes)
+
+    def converse(self, **request):
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def reply(content, stop_reason="end_turn"):
+    return {"output": {"message": {"role": "assistant", "content": content}}, "stopReason": stop_reason,
+            "usage": {"inputTokens": 10, "outputTokens": 5, "totalTokens": 15}, "metrics": {"latencyMs": 42}}
+
+
+def tool_use(tool_use_id, name, tool_input):
+    return {"toolUse": {"toolUseId": tool_use_id, "name": name, "input": tool_input}}
+
+
+def tool_result(tool_use_id, payload, status="success"):
+    return {"toolResult": {"toolUseId": tool_use_id, "content": [{"json": payload}], "status": status}}
+
+
+def expected_request(messages):
+    return {
+        "modelId": MODEL_ID,
+        "messages": messages,
+        "system": [{"text": "rules"}],
+        "inferenceConfig": {"maxTokens": 256, "temperature": 0.2},
+        "toolConfig": to_bedrock_tool_config([TOOL]),
+    }
+
+
+def run(provider, executor=lambda name, args: {}):
+    return provider.run_tool_loop("rules", "the request", [TOOL], executor)
+
+
+# Request and tool round trip
+
+def test_triage_tools_convert_to_bedrock_tool_specs():
+    specs = [tool["toolSpec"] for tool in to_bedrock_tool_config(TOOLS)["tools"]]
+
+    assert [s["name"] for s in specs] == ["evaluate_red_flags", "get_first_aid_steps", "lookup_emergency_contacts"]
+    assert all(s["inputSchema"] == {"json": t["function"]["parameters"]} for s, t in zip(specs, TOOLS))
+
+
+def test_text_answer_is_returned_trimmed(stubbed):
+    factory, stubber = stubbed
+    stubber.add_response("converse", reply([{"text": "  Call 999 now.  "}]), expected_request([USER_MSG]))
+
+    assert run(factory()) == "Call 999 now."
+
+
+def test_tool_result_goes_back_with_the_matching_tool_use_id(stubbed):
+    factory, stubber = stubbed
+    assistant = {"role": "assistant", "content": [tool_use("t-1", "lookup", {"q": "burn"})]}
+    stubber.add_response("converse", reply(assistant["content"], "tool_use"), expected_request([USER_MSG]))
+    stubber.add_response("converse", reply([{"text": "Cool the burn."}]), expected_request([
+        USER_MSG, assistant, {"role": "user", "content": [tool_result("t-1", {"advice": "cool water"})]},
+    ]))
+    calls = []
+
+    result = run(factory(), lambda name, args: calls.append((name, args)) or {"advice": "cool water"})
+
+    assert result == "Cool the burn."
+    assert calls == [("lookup", {"q": "burn"})]
+
