@@ -113,3 +113,39 @@ def test_tool_result_goes_back_with_the_matching_tool_use_id(stubbed):
     assert result == "Cool the burn."
     assert calls == [("lookup", {"q": "burn"})]
 
+
+@pytest.mark.parametrize(
+    "tool_input, executor, error",
+    [
+        ({"q": "x"}, lambda n, a: 1 / 0, "Tool 'lookup' execution failed: division by zero"),
+        (["not", "an", "object"], lambda n, a: pytest.fail("tool must not run"),
+         "Arguments for tool 'lookup' must be a JSON object."),
+    ],
+    ids=["tool-raises", "input-not-an-object"],
+)
+def test_bad_tool_calls_become_error_results_and_the_loop_continues(stubbed, tool_input, executor, error):
+    factory, stubber = stubbed
+    content = [tool_use("t-1", "lookup", tool_input)]
+    stubber.add_response("converse", reply(content, "tool_use"), None)
+    stubber.add_response("converse", reply([{"text": "recovered"}]), expected_request([
+        USER_MSG, {"role": "assistant", "content": content},
+        {"role": "user", "content": [tool_result("t-1", {"error": error}, status="error")]},
+    ]))
+
+    assert run(factory(), executor) == "recovered"
+
+
+def test_round_cap_keeps_tool_config_and_asks_for_a_final_answer(stubbed):
+    factory, stubber = stubbed
+    content = [tool_use("t-1", "lookup", {"q": "x"})]
+    stubber.add_response("converse", reply(content, "tool_use"), None)
+    stubber.add_response("converse", reply([{"text": "final"}]), expected_request([
+        USER_MSG, {"role": "assistant", "content": content},
+        {"role": "user", "content": [
+            tool_result("t-1", {}),
+            {"text": "Tool limit reached. Answer now using the tool results above, without calling more tools."},
+        ]},
+    ]))
+
+    assert run(factory(max_tool_rounds=1)) == "final"
+
