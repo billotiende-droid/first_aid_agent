@@ -5,13 +5,7 @@ import os
 from typing import Any
 
 from providers.base import LLMProvider, LLMProviderError
-from providers.ollama_provider import (
-    DEFAULT_OLLAMA_BASE_URL,
-    DEFAULT_OLLAMA_MODEL,
-    DEFAULT_OLLAMA_TEMPERATURE,
-    OllamaConfig,
-    OllamaProvider,
-)
+from providers.factory import build_provider
 from app.agent.prompts import DEFAULT_DISCLAIMER, SYSTEM_PROMPT, build_triage_user_prompt
 from app.agent.tool_registry import execute_tool
 from app.schemas.requests import TriageRequest
@@ -121,25 +115,14 @@ class GuardedToolExecutor:
 
 
 class TriageOrchestrator:
-    def __init__(
-        self,
-        model: str = DEFAULT_OLLAMA_MODEL,
-        base_url: str = DEFAULT_OLLAMA_BASE_URL,
-        use_llm: bool = True,
-        temperature: float = DEFAULT_OLLAMA_TEMPERATURE,
-        provider: LLMProvider | None = None,
-    ) -> None:
-        self.model = model
-        self.base_url = base_url.rstrip("/")
+    def __init__(self, use_llm: bool = True, provider: LLMProvider | None = None) -> None:
+        """Depends only on the LLMProvider contract. Without a provider, LLM_PROVIDER picks one.
+
+        A rules-only orchestrator (use_llm=False) builds no provider, so it needs no model
+        or cloud configuration.
+        """
         self.use_llm = use_llm
-        self.temperature = temperature
-        self.provider: LLMProvider = provider or OllamaProvider(
-            OllamaConfig(
-                model=self.model,
-                base_url=self.base_url,
-                temperature=self.temperature,
-            )
-        )
+        self.provider: LLMProvider | None = provider or (build_provider() if use_llm else None)
 
     def run(self, triage_request: TriageRequest) -> TriageResponse:
         normalized_symptoms = [
@@ -188,6 +171,10 @@ class TriageOrchestrator:
         triage_request: TriageRequest,
         executor: GuardedToolExecutor,
     ) -> str | None:
+        if self.provider is None:
+            return None
+        # LLMProviderError is the only provider exception caught here: every provider
+        # wraps its own failures in it, and the deterministic result is used instead.
         try:
             explanation = self.provider.run_tool_loop(
                 system_prompt=SYSTEM_PROMPT,
