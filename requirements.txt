@@ -5,4 +5,4 @@ pydantic
 pytest
 python-dotenv
 uvicorn
-boto3
+boto3[crt]
