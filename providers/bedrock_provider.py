@@ -9,12 +9,16 @@ Configuration (environment, read when a BedrockConfig is created):
     AWS_REGION / AWS_DEFAULT_REGION  required, AWS_REGION wins if both are set
     BEDROCK_TEMPERATURE          default 0.3
     BEDROCK_MAX_TOKENS           default 512
-    BEDROCK_TIMEOUT_SECONDS      default 60 (connect and read timeout per call)
+    BEDROCK_TIMEOUT_SECONDS      default 120 (connect and read timeout per call)
     BEDROCK_MAX_TOOL_ROUNDS      default 3
     BEDROCK_MAX_RETRIES          default 2 (botocore "standard" retry mode)
 
 Credentials come from the standard AWS chain (profile, SSO, IAM role, env vars);
 they are never read, stored or logged by this module.
+
+boto3 and botocore are imported only inside the methods that need them, so importing this
+module loads no AWS SDK, and an injected client (e.g. a Stubber-wrapped or fake client in
+tests) means no client is ever created here.
 """
 
 from __future__ import annotations
@@ -24,10 +28,6 @@ import logging
 import os
 from dataclasses import dataclass, field
 from typing import Any
-
-import boto3
-from botocore.config import Config
-from botocore.exceptions import BotoCoreError, ClientError
 
 from providers.base import LLMProviderError, ToolExecutor
 
@@ -93,7 +93,7 @@ class BedrockConfig:
     region: str = field(default_factory=_env_region)
     temperature: float = field(default_factory=lambda: _env_float("BEDROCK_TEMPERATURE", 0.3))
     max_tokens: int = field(default_factory=lambda: _env_int("BEDROCK_MAX_TOKENS", 512))
-    timeout_seconds: float = field(default_factory=lambda: _env_float("BEDROCK_TIMEOUT_SECONDS", 30.0))
+    timeout_seconds: float = field(default_factory=lambda: _env_float("BEDROCK_TIMEOUT_SECONDS", 120.0))
     max_tool_rounds: int = field(default_factory=lambda: _env_int("BEDROCK_MAX_TOOL_ROUNDS", 3))
     max_retries: int = field(default_factory=lambda: _env_int("BEDROCK_MAX_RETRIES", 2))
 
@@ -127,6 +127,11 @@ class BedrockProvider:
         self._client = client if client is not None else self._create_client()
 
     def _create_client(self) -> Any:
+        """Build the real bedrock-runtime client. Only called when no client was injected."""
+        import boto3
+        from botocore.config import Config
+        from botocore.exceptions import BotoCoreError
+
         try:
             return boto3.client(
                 "bedrock-runtime",
@@ -211,6 +216,8 @@ class BedrockProvider:
             request["system"] = [{"text": system_prompt}]
         if tool_config:
             request["toolConfig"] = tool_config
+
+        from botocore.exceptions import BotoCoreError, ClientError
 
         try:
             response = self._client.converse(**request)
