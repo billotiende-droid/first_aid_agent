@@ -50,3 +50,30 @@ def test_name_argument_overrides_the_environment(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "bedrock")
 
     assert isinstance(build_provider("ollama"), OllamaProvider)
+
+
+@pytest.mark.parametrize("value", ["openai", "olama", "bedrock-v2"])
+def test_unsupported_provider_is_a_clear_configuration_error(monkeypatch, value):
+    monkeypatch.setenv("LLM_PROVIDER", value)
+
+    with pytest.raises(ProviderConfigError, match=rf"Unsupported LLM_PROVIDER '{value}'.*ollama, bedrock"):
+        build_provider()
+
+
+def test_bedrock_missing_model_id_surfaces_the_bedrock_error(monkeypatch, fake_boto3_client):
+    monkeypatch.setenv("LLM_PROVIDER", "bedrock")
+    monkeypatch.delenv("BEDROCK_MODEL_ID", raising=False)
+    monkeypatch.setenv("AWS_REGION", "us-east-1")
+
+    with pytest.raises(BedrockProviderError, match="BEDROCK_MODEL_ID"):
+        build_provider()
+    assert fake_boto3_client == []
+
+
+@pytest.mark.parametrize("module", ["providers.factory", "providers.bedrock_provider"])
+def test_importing_provider_modules_does_not_load_the_aws_sdk(module):
+    # A fresh interpreter, since this test process has already imported boto3 elsewhere.
+    code = f"import sys, {module}; print('boto3' in sys.modules or 'botocore' in sys.modules)"
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+
+    assert result.stdout.strip() == "False"
