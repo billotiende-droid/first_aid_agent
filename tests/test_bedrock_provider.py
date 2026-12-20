@@ -214,6 +214,25 @@ def test_missing_model_or_region_fails_at_startup(missing, message):
         BedrockProvider(make_config(**{missing: ""}), client=ScriptedClient())
 
 
+def test_real_client_gets_the_configured_timeouts_and_retries(monkeypatch):
+    captured = {}
+    monkeypatch.setattr("boto3.client", lambda service, **kwargs: captured.update(service=service, **kwargs))
+    monkeypatch.delenv("BEDROCK_TIMEOUT_SECONDS", raising=False)
+
+    BedrockProvider(BedrockConfig(model_id=MODEL_ID, region="eu-west-1"))
+
+    config = captured["config"]
+    assert (captured["service"], captured["region_name"]) == ("bedrock-runtime", "eu-west-1")
+    assert (config.connect_timeout, config.read_timeout) == (120.0, 120.0)
+    assert config.retries == {"max_attempts": 2, "mode": "standard"}
+
+
+def test_injected_client_means_no_client_is_built(monkeypatch):
+    monkeypatch.setattr("boto3.client", lambda *a, **k: pytest.fail("must not build a client"))
+
+    BedrockProvider(make_config(), client=ScriptedClient())
+
+
 def test_module_has_no_ollama_dependency():
     assert "ollama" not in Path(bedrock_module.__file__).read_text().lower()
 
