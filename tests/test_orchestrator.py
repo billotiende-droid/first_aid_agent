@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from app.agent import orchestrator as orchestrator_module
@@ -6,7 +8,8 @@ from app.agent.prompts import SYSTEM_PROMPT, build_triage_user_prompt
 from app.agent.tool_registry import execute_tool
 from app.schemas.requests import TriageRequest
 from app.schemas.tool_schemas import TOOLS
-from providers.ollama_provider import OllamaProviderError
+from providers.base import LLMProviderError
+from providers.bedrock_provider import BedrockProviderError
 
 
 class FakeProvider:
@@ -348,11 +351,12 @@ def test_model_may_pick_a_scenario_when_none_was_requested():
 @pytest.mark.parametrize(
     "provider, expected_log",
     [
-        (FakeProvider(error=OllamaProviderError("timed out")), "timed out"),
+        (FakeProvider(error=LLMProviderError("timed out")), "timed out"),
+        (FakeProvider(error=BedrockProviderError("Bedrock ThrottlingException")), "ThrottlingException"),
         (FakeProvider(result=None), "no explanation"),
         (FakeProvider(result=""), "no explanation"),
     ],
-    ids=["provider-error", "model-none", "model-empty"],
+    ids=["provider-error", "bedrock-error", "model-none", "model-empty"],
 )
 def test_llm_failure_gives_the_rules_only_response_and_is_logged(provider, expected_log, caplog):
     # Arrange
@@ -369,7 +373,7 @@ def test_llm_failure_gives_the_rules_only_response_and_is_logged(provider, expec
 
 def test_escalation_survives_a_provider_error_mid_conversation():
     # Arrange: the model escalates, then the backend times out
-    provider = FakeProvider(error=OllamaProviderError("timed out"),
+    provider = FakeProvider(error=LLMProviderError("timed out"),
                             tool_calls=[red_flags_call(["seizure"])])
 
     # Act
@@ -388,3 +392,40 @@ def test_unexpected_llm_error_is_not_swallowed():
     # Act / Assert
     with pytest.raises(RuntimeError, match="bug"):
         run_triage(use_llm=True, provider=provider, symptoms=["mild headache"])
+
+
+# Provider wiring
+
+def test_default_provider_comes_from_the_factory(monkeypatch):
+    # Arrange
+    built = FakeProvider()
+    monkeypatch.setattr(orchestrator_module, "build_provider", lambda: built)
+
+    # Act / Assert
+    assert TriageOrchestrator().provider is built
+
+
+def test_rules_only_mode_builds_no_provider(monkeypatch):
+    # Arrange
+    monkeypatch.setattr(orchestrator_module, "build_provider",
+                        lambda: pytest.fail("rules-only mode must not build a provider"))
+
+    # Act
+    orchestrator = TriageOrchestrator(use_llm=False)
+
+    # Assert
+    assert orchestrator.provider is None
+    assert orchestrator.run(TriageRequest(symptoms=["seizure"])).urgency == "RED EMERGENCY"
+
+
+def test_non_provider_errors_are_not_swallowed():
+    # A bug is not a provider failure: it must surface, not silently become a fallback.
+    with pytest.raises(KeyError):
+        run_triage(use_llm=True, provider=FakeProvider(error=KeyError("bug")), symptoms=["burn"])
+
+
+def test_orchestrator_does_not_import_a_concrete_provider():
+    source = Path(orchestrator_module.__file__).read_text().lower()
+
+    assert "ollama" not in source
+    assert "bedrock" not in source
