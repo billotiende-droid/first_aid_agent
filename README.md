@@ -2,11 +2,16 @@
 
 A safety-first first-aid triage agent: deterministic Python rules decide how urgent a case is, and an LLM calls the triage tools and explains the result in plain language. The model can make a case more serious when the free text shows a red flag, but it can never make one less serious.
 
-![Python](https://img.shields.io/badge/python-3.11-blue)
-![Pydantic](https://img.shields.io/badge/pydantic-v2-e92063)
-![FastAPI](https://img.shields.io/badge/FastAPI-API%20%2B%20CLI-009688)
-![pytest](https://img.shields.io/badge/pytest-158%20tests-0a9edc)
-![LLM](https://img.shields.io/badge/LLM-Ollama%20%7C%20Amazon%20Bedrock-ff9900)
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-API%20%2B%20CLI-009688?logo=fastapi&logoColor=white)
+![Uvicorn](https://img.shields.io/badge/Uvicorn-ASGI%20server-499848)
+![Pydantic](https://img.shields.io/badge/Pydantic-v2-E92063?logo=pydantic&logoColor=white)
+![Amazon Bedrock](https://img.shields.io/badge/Amazon%20Bedrock-Converse%20API-FF9900?logo=amazonwebservices&logoColor=white)
+![boto3](https://img.shields.io/badge/boto3-AWS%20SDK-232F3E?logo=amazonwebservices&logoColor=white)
+![Ollama](https://img.shields.io/badge/Ollama-local%20LLM-000000?logo=ollama&logoColor=white)
+![HTTPX](https://img.shields.io/badge/HTTPX-HTTP%20client-1F6FEB)
+![python-dotenv](https://img.shields.io/badge/python--dotenv-.env%20config-ECD53F?logo=dotenv&logoColor=black)
+![pytest](https://img.shields.io/badge/pytest-158%20tests-0A9EDC?logo=pytest&logoColor=white)
 
 > **Not medical advice.** A prototype for informational first-aid support. In an emergency, call your local emergency number first.
 
@@ -167,7 +172,6 @@ With `LLM_PROVIDER=bedrock`, a missing model ID or region stops startup with `Be
 | `test_first_aid.py` / `test_contacts.py` | 12 / 11 | Lookups, normalization, no mutation of data |
 | `test_tool_registry.py` / `test_prompts.py` | 8 / 5 | Argument validation; prompt content |
 
-`test_agent.py` and `test_safety.py` are empty placeholders.
 
 Disabling the guard makes 10 orchestrator tests fail, and sending back a wrong `toolUseId` makes 4 Bedrock tests fail, which confirms the tests check real behaviour.
 
