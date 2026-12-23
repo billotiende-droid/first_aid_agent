@@ -172,7 +172,6 @@ With `LLM_PROVIDER=bedrock`, a missing model ID or region stops startup with `Be
 | `test_first_aid.py` / `test_contacts.py` | 12 / 11 | Lookups, normalization, no mutation of data |
 | `test_tool_registry.py` / `test_prompts.py` | 8 / 5 | Argument validation; prompt content |
 
-`test_agent.py` and `test_safety.py` are empty placeholders.
 
 Disabling the guard makes 10 orchestrator tests fail, and sending back a wrong `toolUseId` makes 4 Bedrock tests fail, which confirms the tests check real behaviour.
 
