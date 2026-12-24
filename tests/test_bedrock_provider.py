@@ -14,6 +14,7 @@ from providers.bedrock_provider import (
     BedrockConfig,
     BedrockProvider,
     BedrockProviderError,
+    clean_reply,
     to_bedrock_tool_config,
 )
 
@@ -148,6 +149,47 @@ def test_round_cap_keeps_tool_config_and_asks_for_a_final_answer(stubbed):
     ]))
 
     assert run(factory(max_tool_rounds=1)) == "final"
+
+
+# Inline reasoning (e.g. Amazon Nova's <thinking> tags) never reaches the user
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("<thinking>Chest pain, so call tools.</thinking>\n\nCall 112 now.", "Call 112 now."),
+        ("<THINKING>caps</THINKING>Call 112 now.", "Call 112 now."),
+        ("Checking urgency first.</thinking> Call 112 now.", "Call 112 now."),
+        ("Call 112 now. <thinking>reasoning cut off", "Call 112 now."),
+        ("<think>qwen style</think>Call 112 now.", "Call 112 now."),
+        ("Call 112 now.   Keep them   still.\n\n\n\nStay with them.",
+         "Call 112 now. Keep them still.\n\nStay with them."),
+        ("Call 112 now.", "Call 112 now."),
+    ],
+    ids=["closed", "uppercase", "stray-close", "unclosed", "think-tag", "whitespace", "already-clean"],
+)
+def test_clean_reply_removes_reasoning_and_tidies_text(raw, expected):
+    assert clean_reply(raw) == expected
+
+
+def test_reply_is_cleaned_before_it_is_returned(stubbed, caplog):
+    factory, stubber = stubbed
+    stubber.add_response("converse", reply([
+        {"text": "<thinking>The person is unresponsive.</thinking>"},
+        {"text": "Call 112 now. Check their breathing."},
+    ]), None)
+
+    with caplog.at_level(logging.INFO, logger="providers.bedrock_provider"):
+        result = run(factory())
+
+    assert result == "Call 112 now. Check their breathing."
+    assert "unresponsive" not in caplog.text
+
+
+def test_reasoning_only_reply_returns_none_so_the_template_is_used(stubbed):
+    factory, stubber = stubbed
+    stubber.add_response("converse", reply([{"text": "<thinking>Only reasoning here.</thinking>"}]), None)
+
+    assert run(factory()) is None
 
 
 # Failures must raise, never return partial text or an empty success

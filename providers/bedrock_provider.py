@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -49,6 +50,13 @@ _FAILURE_STOP_REASONS = {
 # Content block types the provider understands; anything else is logged and ignored.
 _KNOWN_BLOCK_TYPES = {"text", "toolUse", "reasoningContent"}
 
+# Some models (e.g. Amazon Nova) write their reasoning inline as <thinking>...</thinking>
+# inside ordinary text blocks. It is not meant for the user, so it is removed from replies.
+_REASONING_TAGS = r"(?:thinking|think|reasoning)"
+_CLOSED_REASONING = re.compile(rf"<{_REASONING_TAGS}>.*?</{_REASONING_TAGS}>", re.IGNORECASE | re.DOTALL)
+_STRAY_CLOSE = re.compile(rf"^.*</{_REASONING_TAGS}>", re.IGNORECASE | re.DOTALL)
+_UNCLOSED_OPEN = re.compile(rf"<{_REASONING_TAGS}>.*$", re.IGNORECASE | re.DOTALL)
+
 # Short, credential-free hints for the AWS error codes people hit most often.
 _ERROR_HINTS = {
     "AccessDeniedException": "check IAM permission bedrock:InvokeModel and model access in this region",
@@ -63,6 +71,19 @@ _ERROR_HINTS = {
     "InternalServerException": "Bedrock internal error",
     "ModelErrorException": "the model returned an error",
 }
+
+
+def clean_reply(text: str) -> str:
+    """Remove inline reasoning and tidy whitespace so only the answer reaches the user.
+
+    Handles a closed <thinking>...</thinking> block, a reply that starts mid-reasoning
+    and only has the closing tag, and a reasoning block that was never closed.
+    """
+    text = _CLOSED_REASONING.sub("", text)
+    text = _STRAY_CLOSE.sub("", text)
+    text = _UNCLOSED_OPEN.sub("", text)
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 class BedrockProviderError(LLMProviderError):
@@ -268,10 +289,14 @@ class BedrockProvider:
             raise BedrockProviderError(f"Bedrock stopped with {stop_reason}: {_FAILURE_STOP_REASONS[stop_reason]}.")
         if stop_reason not in _TEXT_STOP_REASONS:
             raise BedrockProviderError(f"Unexpected Bedrock stopReason: {stop_reason!r}.")
-        text = "\n".join(
+        raw = "\n".join(
             block["text"] for block in message["content"]
             if isinstance(block, dict) and isinstance(block.get("text"), str)
-        ).strip()
+        )
+        text = clean_reply(raw)
+        if text != raw.strip():
+            # Log only that cleaning happened, never the model's text.
+            logger.info("Removed inline reasoning or extra whitespace from the Bedrock reply.")
         return text or None
 
     @staticmethod
