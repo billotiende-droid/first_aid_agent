@@ -11,7 +11,7 @@ A safety-first first-aid triage agent: deterministic Python rules decide how urg
 ![Ollama](https://img.shields.io/badge/Ollama-local%20LLM-000000?logo=ollama&logoColor=white)
 ![HTTPX](https://img.shields.io/badge/HTTPX-HTTP%20client-1F6FEB)
 ![python-dotenv](https://img.shields.io/badge/python--dotenv-.env%20config-ECD53F?logo=dotenv&logoColor=black)
-![pytest](https://img.shields.io/badge/pytest-158%20tests-0A9EDC?logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-167%20tests-0A9EDC?logo=pytest&logoColor=white)
 
 > **Not medical advice.** A prototype for informational first-aid support. In an emergency, call your local emergency number first.
 
@@ -68,7 +68,7 @@ git clone https://github.com/billotiende-droid/first_aid_agent.git && cd first_a
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env            # then edit; .env is gitignored
-python -m pytest -q              # 158 tests; LLMs and AWS are replaced by fakes and stubs
+python -m pytest -q              # 167 tests; LLMs and AWS are replaced by fakes and stubs
 python -m app.main --no-llm      # smoke test: interactive CLI, rules only
 ```
 
@@ -164,7 +164,7 @@ With `LLM_PROVIDER=bedrock`, a missing model ID or region stops startup with `Be
 | File | Tests | Covers |
 |---|---:|---|
 | `test_orchestrator.py` | 33 | Each urgency level, input edge cases, the guard (no downgrade, red-flag-only, sticky, locked country and scenario), gap-filling, fallback, provider wiring |
-| `test_bedrock_provider.py` | 28 | botocore `Stubber` on a real client with fake credentials: request shape, `toolUseId` round trip, round cap, failure stop reasons, AWS errors, no credential leaks, client timeouts, an end-to-end orchestrator run |
+| `test_bedrock_provider.py` | 37 | botocore `Stubber` on a real client with fake credentials: request shape, `toolUseId` round trip, round cap, failure stop reasons, AWS errors, no credential leaks, client timeouts, removal of inline `<thinking>` reasoning, an end-to-end orchestrator run |
 | `test_ollama_provider.py` | 26 | Real SDK against a fake HTTP server: request shape, error mapping, tool loop |
 | `test_provider_factory.py` | 14 | Default and named selection, unsupported values, no AWS client for Ollama, no AWS SDK loaded at import |
 | `test_provider_contract.py` | 7 | Both providers match the `LLMProvider` method signatures exactly |
@@ -182,7 +182,7 @@ Disabling the guard makes 10 orchestrator tests fail, and sending back a wrong `
 - Deterministic triage.
 - Guarded LLM tool calling on Ollama (`LLM_PROVIDER` unset or `ollama`).
 - Template fallback.
-- 158 offline tests.
+- 167 offline tests.
 
 **Implemented, opt-in, verified live by hand:**
 - Amazon Bedrock provider (`LLM_PROVIDER=bedrock`). A manual live call has succeeded, and offline Stubber tests cover it. No automated test calls real AWS, and no live latency or cost figures are recorded yet.
